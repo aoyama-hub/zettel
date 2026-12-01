@@ -1,5 +1,5 @@
 // Pairs: two permanent notes side by side. Either they spark a note that links both, or they don't.
-import { encPath } from '../github.js';
+import * as gh from '../github.js';
 import { h } from '../dom.js';
 import { renderMarkdown } from '../markdown.js';
 import * as store from '../store.js';
@@ -27,9 +27,43 @@ const joined = (a, b, all) => {
   return all.some((n) => n !== a && n !== b && lower(n).includes(ta) && lower(n).includes(tb));
 };
 
-/** A random pair, preferring ones not seen lately and not already linked to each other. */
+// Pairs ranked by the weekly sweep (pairs/suggested.json, written by the notes repo's workflow).
+// Missing or stale, the draw simply falls back to random.
+let suggested = [];
+let suggestedAt = '';
+
+export async function loadSuggestions() {
+  try {
+    const { text } = await gh.getFile('pairs/suggested.json');
+    const data = JSON.parse(text);
+    suggested = Array.isArray(data.pairs) ? data.pairs : [];
+    suggestedAt = data.generated_at || '';
+  } catch {
+    suggested = []; // no sweep yet, or it couldn't be read
+  }
+  return suggested.length;
+}
+
+/** The best-scoring suggested pair still worth showing, if there is one. */
+function topSuggestion(notes) {
+  const seen = new Set(readSeen());
+  const byTitle = new Map(notes.map((n) => [n.title.toLowerCase(), n]));
+  for (const entry of suggested) {
+    const a = byTitle.get(String(entry.a).toLowerCase());
+    const b = byTitle.get(String(entry.b).toLowerCase());
+    if (!a || !b || a === b) continue;
+    if (joined(a, b, notes)) continue; // written about since the sweep
+    if (seen.has(pairKey(a, b))) continue;
+    return [a, b];
+  }
+  return null;
+}
+
+/** A pair to show: the best ranked one, else random among those not seen lately. */
 export function pickPair(notes = store.permanentNotes()) {
   if (notes.length < 2) return null;
+  const ranked = topSuggestion(notes);
+  if (ranked) return ranked;
   const seen = new Set(readSeen());
   const candidates = [];
   for (let i = 0; i < notes.length; i++) {
@@ -46,19 +80,20 @@ export function pickPair(notes = store.permanentNotes()) {
 
 export function pairsView(root) {
   const cards = h('div', { class: 'pair-cards' });
+  const source = h('span', { class: 'hint-inline' }, 'What do these share?');
   const message = h('p', { class: 'empty', hidden: true });
   let pair = null;
 
   const resolveWiki = (title) => {
     const n = store.findByTitle(title);
     return n
-      ? { exists: true, href: `#/note/${encPath(n.path)}` }
+      ? { exists: true, href: `#/note/${gh.encPath(n.path)}` }
       : { exists: false, href: `#/new?title=${encodeURIComponent(title)}` };
   };
 
   const card = (note) =>
     h('article', { class: 'pair-card' },
-      h('a', { class: 'pair-title', href: `#/note/${encPath(note.path)}` }, note.title),
+      h('a', { class: 'pair-title', href: `#/note/${gh.encPath(note.path)}` }, note.title),
       h('div', { class: 'prose pair-body' }, renderMarkdown(note.body.trim() || '(empty)', { resolveWiki })),
     );
 
@@ -105,7 +140,7 @@ export function pairsView(root) {
     h('main', { class: 'view pairs' },
       h('header', { class: 'pairs-head' },
         h('h1', { class: 'page-heading' }, 'Pairs'),
-        h('span', { class: 'hint-inline' }, 'What do these share?'),
+        source,
       ),
       h('div', { class: 'pair-stack scroll' }, cards, message),
       h('div', { class: 'pairs-actions' }, nextBtn, writeBtn),
@@ -113,6 +148,12 @@ export function pairsView(root) {
   );
 
   show();
+  loadSuggestions().then((count) => {
+    if (!count) return;
+    const days = suggestedAt ? Math.floor((Date.now() - Date.parse(suggestedAt)) / 86400000) : null;
+    source.textContent = `${count} ranked · ${days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days}d ago`}`;
+    if (!pair) show();
+  });
   const unsubscribe = store.subscribe(() => {
     if (!pair) show(); // notes finished loading
   });
