@@ -8,7 +8,7 @@ import { editorView } from './views/editor.js';
 import { LAST_TAB, listView } from './views/list.js';
 import { navBar } from './views/nav.js';
 import { referenceView } from './views/reference.js';
-import { reviewView } from './views/review.js';
+import { pairsView } from './views/pairs.js';
 import { settingsView } from './views/settings.js';
 
 const root = document.getElementById('app');
@@ -19,7 +19,7 @@ let nav = null;
 
 const LIST_TABS = ['/fleeting', '/permanent', '/refs', '/archive'];
 // Screens that keep the bottom bar; the capture, editor and reference screens are full-screen.
-const NAV_ACTIVE = { '/review': 'review', '/settings': 'settings', '/archive': 'settings' };
+const NAV_ACTIVE = { '/pairs': 'pairs', '/settings': 'settings', '/archive': 'settings' };
 
 function syncNav(path) {
   const show = path in NAV_ACTIVE || LIST_TABS.includes(path);
@@ -59,7 +59,11 @@ function route() {
     location.replace(`#/${lastTab()}`);
     return;
   } else if (LIST_TABS.includes(path)) teardown = listView(viewHost, { tab: path.slice(1) });
-  else if (path === '/review') teardown = reviewView(viewHost);
+  else if (path === '/pairs') teardown = pairsView(viewHost);
+  else if (path === '/review') {
+    location.replace('#/pairs'); // the old swipe deck lived here
+    return;
+  }
   else if (path === '/settings') teardown = settingsView(viewHost);
   else if (path === '/capture') teardown = captureView(viewHost, { link: params.get('link') || '' });
   else if (path.startsWith('/ref/')) teardown = referenceView(viewHost, { name: decodeURIComponent(path.slice('/ref/'.length)) });
@@ -67,7 +71,8 @@ function route() {
     const notePath = path.slice('/note/'.length).split('/').map(decodeURIComponent).join('/');
     teardown = editorView(viewHost, { path: notePath, from: params.get('from') });
   } else if (path === '/new') {
-    teardown = editorView(viewHost, { title: params.get('title'), from: params.get('from') });
+    const seeded = (params.get('links') || '').split('|').map(decodeURIComponent).filter(Boolean);
+    teardown = editorView(viewHost, { title: params.get('title'), from: params.get('from'), links: seeded });
   } else {
     location.replace(`#/${lastTab()}`);
   }
@@ -92,7 +97,6 @@ let lastRefresh = Date.now();
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible' || !getConfig()) return;
   store.flushOutbox();
-  nav?.update();
   if (Date.now() - lastRefresh > 60_000) {
     lastRefresh = Date.now();
     store.refresh().then(() => runCleanup());
@@ -103,7 +107,6 @@ document.addEventListener('visibilitychange', () => {
 if (getConfig() && location.hash.startsWith('#/config')) history.replaceState(null, '', `${location.pathname}${location.search}#/`);
 
 route();
-store.subscribe(() => nav?.update());
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 

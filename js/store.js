@@ -255,22 +255,6 @@ export async function deleteLiteratureByUser(n) {
   removeLocal(n.path);
 }
 
-// ---- Review ----
-
-const REVIEW_DUE_DAYS = 7;
-
-export const reviewStats = (n) => ({
-  skipped: Number(n.fm.skipped) || 0,
-  reviewedAt: Date.parse(n.fm.reviewed_at) || 0,
-});
-
-/** Permanent notes never reviewed, or not reviewed in the last week: the number badged on the nav. */
-export const dueForReview = () =>
-  permanentNotes().filter((n) => {
-    const { reviewedAt } = reviewStats(n);
-    return !reviewedAt || (Date.now() - reviewedAt) / DAY > REVIEW_DUE_DAYS;
-  });
-
 // ---- References: literature notes grouped by their source ----
 
 export const sourceKey = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -295,8 +279,9 @@ export function references() {
     return g;
   };
   for (const n of state.notes.values()) {
-    if (n.type === 'literature') groupFor(n.fm.source, touchedIso(n)).notes.push(n);
-    else if (n.type === 'permanent') for (const r of n.references) groupFor(r, touchedIso(n)).permanent.push(n);
+    if (n.type === 'permanent') for (const r of n.references) groupFor(r, touchedIso(n)).permanent.push(n);
+    else if (n.type === 'literature') groupFor(n.fm.source, touchedIso(n)).notes.push(n);
+    else for (const r of n.references) groupFor(r, touchedIso(n)).notes.push(n); // fleeting, with a reference
   }
   for (const g of groups.values()) {
     g.notes.sort((a, b) => -newestFirst(a, b));
@@ -335,11 +320,16 @@ const writeOutbox = (items) => localStorage.setItem(OUTBOX, JSON.stringify(items
 export const pendingCount = () => readOutbox().length;
 export const pendingCaptures = () => readOutbox();
 
-export function capture({ text, source }) {
+/**
+ * Queue a capture. `kind: 'literature'` (the reference page) files it under literature/ as a note about
+ * that source; a capture from the capture screen stays fleeting and carries the source as a reference,
+ * so attaching one doesn't make the note vanish from the Fleeting list.
+ */
+export function capture({ text, source, kind = 'fleeting' }) {
   const now = new Date();
   writeOutbox([
     ...readOutbox(),
-    { id: `${now.getTime()}-${Math.random().toString(36).slice(2, 8)}`, text, source, created_at: now.toISOString(), stamp: timestampName(now) },
+    { id: `${now.getTime()}-${Math.random().toString(36).slice(2, 8)}`, text, source, kind, created_at: now.toISOString(), stamp: timestampName(now) },
   ]);
   emit();
   flushOutbox();
@@ -366,10 +356,17 @@ export function flushOutbox() {
 }
 
 async function commitCapture(item) {
-  const type = item.source ? 'literature' : 'fleeting';
+  const literature = item.kind === 'literature' && item.source;
+  const type = literature ? 'literature' : 'fleeting';
   const body = item.text.endsWith('\n') ? item.text : `${item.text}\n`;
   const text = serializeNote({
-    fm: { type, source: item.source || undefined, created_at: item.created_at, links: extractLinks(item.text) },
+    fm: {
+      type,
+      source: literature ? item.source : undefined,
+      references: !literature && item.source ? [item.source] : undefined,
+      created_at: item.created_at,
+      links: extractLinks(item.text),
+    },
     body,
   });
   const stamp = item.stamp || timestampName(new Date(item.created_at));

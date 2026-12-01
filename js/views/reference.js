@@ -69,7 +69,7 @@ export function referenceView(root, { name = '' }) {
       text.focus();
       return;
     }
-    store.capture({ text: note, source });
+    store.capture({ text: note, source, kind: 'literature' });
     text.value = '';
     grow();
     status.textContent = '';
@@ -83,7 +83,10 @@ export function referenceView(root, { name = '' }) {
 
   async function removeNote(n) {
     try {
-      await store.deleteLiteratureByUser(store.state.notes.get(n.path) || n);
+      const note = store.state.notes.get(n.path) || n;
+      // The list holds literature notes and fleeting captures that name this reference.
+      if (store.isFleeting(note)) await store.deleteFleeting(note, `Delete ${note.path.split('/').pop()}`);
+      else await store.deleteLiteratureByUser(note);
       open.delete(n.path);
       toast('Note deleted');
     } catch (e) {

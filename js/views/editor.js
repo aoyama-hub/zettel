@@ -12,7 +12,7 @@ const LINKED_OPEN = 'zk.linkedOpen';
 const DRAFT_PREFIX = 'zk.edit:';
 const LINE_PREFIX = /^(\s*)(#{1,6}\s+|[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+[.)]\s+)?/;
 
-export function editorView(root, { path, title: initialTitle, from }) {
+export function editorView(root, { path, title: initialTitle, from, links = [] }) {
   const doc = { path: path || null, sha: null, fm: {}, extra: [] };
   let lastSaved = null; // serialized content known to be in the repo (or the untouched starting state)
   let originalTitle = ''; // title the filename was derived from; a change triggers a rename on leave
@@ -100,10 +100,12 @@ export function editorView(root, { path, title: initialTitle, from }) {
     }
     doc.fm = { created_at: new Date().toISOString() };
     titleEl.value = initialTitle || '';
+    // Seeded from a pair: the links are already written, the thought is yours to add.
+    if (links.length) bodyEl.value = `\n\n${links.map((t) => `[[${t}]]`).join('\n')}\n`;
     lastSaved = build();
     loaded = true;
     refresh();
-    setMode('edit', initialTitle ? {} : { focus: 'title' });
+    setMode('edit', initialTitle || links.length ? { caret: 0 } : { focus: 'title' });
   }
 
   async function loadSource() {

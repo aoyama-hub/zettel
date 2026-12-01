@@ -1371,17 +1371,18 @@ a.unresolved {
   text-align: center;
 }
 
-/* ---- review ---- */
+/* ---- pairs ---- */
 
-.review {
+.pairs {
   padding: 0 0 8px;
 }
 
-.review-head {
+.pairs-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  padding: 10px 20px 4px;
+  gap: 12px;
+  padding: 10px 20px 6px;
 }
 
 .page-heading {
@@ -1390,100 +1391,101 @@ a.unresolved {
   font-weight: 700;
 }
 
-.review .progress {
+.hint-inline {
   font-size: 13px;
   color: var(--faint);
 }
 
-.card-stack {
-  position: relative;
+.pair-stack {
   flex: 1;
   min-height: 0;
-  padding: 8px 16px 4px;
+  padding: 0 16px;
 }
 
-.card {
-  position: relative;
+.pair-cards {
   display: flex;
   flex-direction: column;
-  height: 100%;
-  padding: 20px 18px 12px;
+  gap: 8px;
+}
+
+.pair-card {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 14px;
   background: var(--panel);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
-  cursor: grab;
-  touch-action: pan-y;
-  will-change: transform;
 }
 
-.card:active {
-  cursor: grabbing;
-}
-
-.card.empty {
-  align-items: center;
-  justify-content: center;
-  cursor: default;
-}
-
-.card-title {
-  margin: 0 0 10px;
-  font-size: 22px;
-  font-weight: 700;
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-}
-
-.card-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
+.pair-title {
   font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.pair-title:active {
+  text-decoration: underline;
+}
+
+.pair-body {
+  margin-top: 6px;
+  max-height: 32vh;
+  overflow-y: auto;
+  font-size: 16px;
   max-width: none;
 }
 
-.card-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-  margin-top: 10px;
-  font-size: 12px;
+.pair-body > :first-child {
+  margin-top: 0;
+}
+
+.pair-body > :last-child {
+  margin-bottom: 0;
+}
+
+.pair-join {
+  align-self: center;
+  font-size: 15px;
   color: var(--faint);
 }
 
-.stamp {
-  position: absolute;
-  bottom: 52px;
-  z-index: 1;
-  background: var(--panel);
+.pairs-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 12px 4px 8px;
-  border: 2px solid currentColor;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity .1s linear;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 16px 0;
 }
 
-.stamp-connect {
-  left: 16px;
-  color: var(--fg);
-  transform: rotate(-8deg);
+.pairs-actions button {
+  min-height: 42px;
 }
 
-.stamp-skip {
-  right: 16px;
-  color: var(--muted);
-  transform: rotate(8deg);
+.pairs-actions .primary {
+  padding: 8px 20px;
+}
+
+/* Side by side once there's room for it. */
+@media (min-width: 700px) {
+  .pair-cards {
+    flex-direction: row;
+    align-items: stretch;
+  }
+
+  .pair-cards .pair-card {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .pair-join {
+    align-self: center;
+  }
+
+  .pair-body {
+    max-height: 46vh;
+  }
 }
 
 /* ---- settings ---- */
