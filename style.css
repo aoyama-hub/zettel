@@ -1469,6 +1469,24 @@ a.unresolved {
   min-height: 42px;
 }
 
+.pairs-actions .nudge {
+  font-size: 13px;
+  color: var(--faint);
+}
+
+.nudge-list {
+  list-style: none;
+  margin: 10px 2px 0;
+  padding: 10px 14px;
+  border-left: 2px solid var(--line);
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.nudge-list li + li {
+  margin-top: 6px;
+}
+
 .pairs-actions .primary {
   padding: 8px 20px;
 }
