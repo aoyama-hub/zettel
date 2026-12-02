@@ -44,8 +44,6 @@ export async function loadSuggestions() {
   return suggested.length;
 }
 
-let pairQuestions = [];
-
 /** The best-scoring suggested pair still worth showing, if there is one. */
 function topSuggestion(notes) {
   const seen = new Set(readSeen());
@@ -55,7 +53,6 @@ function topSuggestion(notes) {
     const b = byTitle.get(String(entry.b).toLowerCase());
     if (!a || !b || a === b) continue;
     if (seen.has(pairKey(a, b))) continue;
-    pairQuestions = Array.isArray(entry.questions) ? entry.questions : [];
     return [a, b];
   }
   return null;
@@ -64,7 +61,6 @@ function topSuggestion(notes) {
 /** A pair to show: the best ranked one, else random among those not seen lately. */
 export function pickPair(notes = store.permanentNotes()) {
   if (notes.length < 2) return null;
-  pairQuestions = [];
   const ranked = topSuggestion(notes);
   if (ranked) return ranked;
   const seen = new Set(readSeen());
@@ -81,17 +77,6 @@ export function pickPair(notes = store.permanentNotes()) {
 export function pairsView(root) {
   const cards = h('div', { class: 'pair-cards' });
   const source = h('span', { class: 'hint-inline' }, 'What do these share?');
-  const nudgeList = h('ul', { class: 'nudge-list', hidden: true });
-  // Questions stay behind a tap: read the notes first, and only then take a prompt.
-  const nudge = h('button', {
-    type: 'button',
-    class: 'quiet nudge',
-    hidden: true,
-    onClick: () => {
-      nudgeList.hidden = !nudgeList.hidden;
-      nudge.textContent = nudgeList.hidden ? 'Nudge' : 'Hide nudge';
-    },
-  }, 'Nudge');
   const message = h('p', { class: 'empty', hidden: true });
   let pair = null;
 
@@ -112,8 +97,6 @@ export function pairsView(root) {
     pair = pickPair();
     if (!pair) {
       cards.replaceChildren();
-      nudge.hidden = true;
-      nudgeList.hidden = true;
       message.hidden = false;
       message.textContent = 'Two permanent notes are needed before pairs can be drawn.';
       writeBtn.disabled = true;
@@ -121,10 +104,6 @@ export function pairsView(root) {
     }
     message.hidden = true;
     writeBtn.disabled = false;
-    nudgeList.hidden = true;
-    nudge.textContent = 'Nudge';
-    nudge.hidden = !pairQuestions.length;
-    nudgeList.replaceChildren(...pairQuestions.map((q) => h('li', {}, q)));
     const already = joined(pair[0], pair[1], store.permanentNotes());
     cards.replaceChildren(
       card(pair[0]),
@@ -162,8 +141,8 @@ export function pairsView(root) {
         h('h1', { class: 'page-heading' }, 'Pairs'),
         source,
       ),
-      h('div', { class: 'pair-stack scroll' }, cards, nudgeList, message),
-      h('div', { class: 'pairs-actions' }, nextBtn, nudge, writeBtn),
+      h('div', { class: 'pair-stack scroll' }, cards, message),
+      h('div', { class: 'pairs-actions' }, nextBtn, writeBtn),
     ),
   );
 
