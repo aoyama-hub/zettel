@@ -21,7 +21,7 @@ function remember(key) {
 const lower = (n) => n.links.map((l) => l.toLowerCase());
 
 /** Already joined: either note links the other, or some third note links both (a synthesis exists). */
-export const joined = (a, b, all) => {
+const joined = (a, b, all) => {
   const [ta, tb] = [a.title.toLowerCase(), b.title.toLowerCase()];
   if (lower(a).includes(tb) || lower(b).includes(ta)) return true;
   return all.some((n) => n !== a && n !== b && lower(n).includes(ta) && lower(n).includes(tb));
@@ -52,6 +52,7 @@ function topSuggestion(notes) {
     const a = byTitle.get(String(entry.a).toLowerCase());
     const b = byTitle.get(String(entry.b).toLowerCase());
     if (!a || !b || a === b) continue;
+    if (joined(a, b, notes)) continue; // written about since the sweep
     if (seen.has(pairKey(a, b))) continue;
     return [a, b];
   }
@@ -66,7 +67,10 @@ export function pickPair(notes = store.permanentNotes()) {
   const seen = new Set(readSeen());
   const candidates = [];
   for (let i = 0; i < notes.length; i++) {
-    for (let j = i + 1; j < notes.length; j++) candidates.push([notes[i], notes[j]]);
+    for (let j = i + 1; j < notes.length; j++) {
+      if (joined(notes[i], notes[j], notes)) continue;
+      candidates.push([notes[i], notes[j]]);
+    }
   }
   if (!candidates.length) return null;
   const fresh = candidates.filter(([a, b]) => !seen.has(pairKey(a, b)));
@@ -98,18 +102,15 @@ export function pairsView(root) {
     if (!pair) {
       cards.replaceChildren();
       message.hidden = false;
-      message.textContent = 'Two permanent notes are needed before pairs can be drawn.';
+      message.textContent = store.permanentNotes().length < 2
+        ? 'Two permanent notes are needed before pairs can be drawn.'
+        : 'Every pair is already linked. Write some new notes.';
       writeBtn.disabled = true;
       return;
     }
     message.hidden = true;
     writeBtn.disabled = false;
-    const already = joined(pair[0], pair[1], store.permanentNotes());
-    cards.replaceChildren(
-      card(pair[0]),
-      h('span', { class: `pair-join${already ? ' pair-linked' : ''}` }, already ? 'already connected' : '+'),
-      card(pair[1]),
-    );
+    cards.replaceChildren(card(pair[0]), h('span', { class: 'pair-join', 'aria-hidden': 'true' }, '+'), card(pair[1]));
     cards.scrollTop = 0;
   }
 

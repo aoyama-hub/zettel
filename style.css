@@ -1451,12 +1451,6 @@ a.unresolved {
   color: var(--faint);
 }
 
-.pair-linked {
-  font-size: 12px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
 .pairs-actions {
   display: flex;
   align-items: center;
