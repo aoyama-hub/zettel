@@ -1,4 +1,4 @@
-// The bottom bar: review, capture (shutter), settings.
+// The bottom bar: pairs, draft, capture (shutter), settings.
 import { h, svg } from '../dom.js';
 import { LAST_TAB } from './list.js';
 
@@ -14,6 +14,14 @@ const icon = (...children) => svg('svg', { viewBox: '0 0 24 24', width: 24, heig
 const pairsIcon = () => icon(
   svg('rect', { ...stroke, x: 3, y: 6, width: 8, height: 13, rx: 2 }),
   svg('rect', { ...stroke, x: 13, y: 6, width: 8, height: 13, rx: 2 }),
+);
+
+// A card leading to two others, for drafts.
+const draftIcon = () => icon(
+  svg('rect', { ...stroke, x: 8, y: 3, width: 8, height: 6, rx: 1.5 }),
+  svg('rect', { ...stroke, x: 2.5, y: 15, width: 8, height: 6, rx: 1.5 }),
+  svg('rect', { ...stroke, x: 13.5, y: 15, width: 8, height: 6, rx: 1.5 }),
+  svg('path', { ...stroke, d: 'M12 9v3M6.5 15v-3h11v3' }),
 );
 
 // A camera shutter: capture.
@@ -48,6 +56,7 @@ export function navBar(active) {
 
   const nav = h('nav', { class: 'bottom-nav', 'aria-label': 'Main' },
     item('pairs', '#/pairs', 'Pairs', pairsIcon()),
+    item('draft', '#/draft', 'Draft', draftIcon()),
     item('capture', '#/capture', 'New note', shutterIcon()),
     item('settings', '#/settings', 'Settings', settingsIcon()),
   );

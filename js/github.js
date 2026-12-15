@@ -214,6 +214,11 @@ export async function lastCommitDate(path, skipPrefix) {
   return hit ? Date.parse(hit.commit.committer?.date || hit.commit.author?.date) : null;
 }
 
+/** Only the local server shares a folder with md-stylizer. */
+export async function pushDraft() {
+  throw new Error('Pushing needs the Zettel server on your laptop.');
+}
+
 /** True when a create failed because the path already exists. */
 export const isExistsError = (e) => e.status === 422 && /sha/i.test(e.detail);
 

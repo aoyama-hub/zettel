@@ -5,6 +5,7 @@ import { h } from './dom.js';
 import * as store from './store.js';
 import { captureView } from './views/capture.js';
 import { configView } from './views/config.js';
+import { draftView } from './views/draft.js';
 import { editorView } from './views/editor.js';
 import { LAST_TAB, listView } from './views/list.js';
 import { navBar } from './views/nav.js';
@@ -22,7 +23,7 @@ let nav = null;
 
 const LIST_TABS = ['/fleeting', '/permanent', '/refs', '/archive'];
 // Screens that keep the bottom bar; the capture, editor and reference screens are full-screen.
-const NAV_ACTIVE = { '/pairs': 'pairs', '/settings': 'settings', '/archive': 'settings' };
+const NAV_ACTIVE = { '/pairs': 'pairs', '/draft': 'draft', '/settings': 'settings', '/archive': 'settings' };
 
 function syncNav(path) {
   const show = path in NAV_ACTIVE || LIST_TABS.includes(path);
@@ -63,6 +64,7 @@ function route() {
     return;
   } else if (LIST_TABS.includes(path)) teardown = listView(viewHost, { tab: path.slice(1) });
   else if (path === '/pairs') teardown = pairsView(viewHost);
+  else if (path === '/draft') teardown = draftView(viewHost);
   else if (path === '/review') {
     location.replace('#/pairs'); // the old swipe deck lived here
     return;

@@ -23,6 +23,7 @@ export const {
   gitBlobSha,
   commitCleanup,
   commitNotes,
+  pushDraft,
   lastCommitDate,
   isExistsError,
 } = backend;

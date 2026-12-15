@@ -62,6 +62,7 @@ Set these before launching, or edit `server\start-zettel.cmd`:
 | Variable | Default | What it does |
 |---|---|---|
 | `ZETTEL_NOTES` | `C:\zettel\notes` | Folder holding `fleeting\`, `literature\`, `permanent\` |
+| `ZETTEL_DRAFTS` | `C:\notes\drafts` | Where the Draft page pushes; must match `NOTES_DRAFTS_DIR` in md-stylizer |
 | `ZETTEL_PORT` | `8787` | Port to listen on |
 | `ZETTEL_HOST` | `127.0.0.1` | Local only. Set `0.0.0.0` to allow the LAN as well |
 | `ZETTEL_TOKEN` | *(none)* | When set, every API call must carry it; enter it once in Settings |

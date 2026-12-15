@@ -9,11 +9,12 @@
 //   ZETTEL_PORT    port to listen on                                  (default 8787)
 //   ZETTEL_HOST    interface to bind                                  (default 0.0.0.0)
 //   ZETTEL_TOKEN   if set, every /api call must send it as ?t= or an Authorization header
+//   ZETTEL_DRAFTS  folder the Draft page pushes to, read by md-stylizer   (default ../drafts)
 //   ZETTEL_PUSH    "0" to keep commits local and never push           (default push when a remote exists)
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createReadStream } from 'node:fs';
-import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const APP_DIR = path.resolve(HERE, '..');
 const NOTES_DIR = path.resolve(process.env.ZETTEL_NOTES || path.join(APP_DIR, '..', 'notes'));
+const DRAFTS_DIR = path.resolve(process.env.ZETTEL_DRAFTS || path.join(APP_DIR, '..', 'drafts'));
 const PORT = Number(process.env.ZETTEL_PORT || 8787);
 const HOST = process.env.ZETTEL_HOST || '0.0.0.0';
 const TOKEN = process.env.ZETTEL_TOKEN || '';
@@ -125,6 +127,33 @@ async function writeNote(target, text) {
   return blobSha(text);
 }
 
+// ---- drafts ----
+
+const DRAFT_NAME = /^[\p{L}\p{N}][\p{L}\p{M}\p{N}-]{0,99}$/u;
+const BOARD_ID = /^[a-z0-9-]{8,40}$/;
+
+/**
+ * Write a pushed board as <name>.md. Pushing the same board again replaces its file; a file that belongs to
+ * anything else is never overwritten, the new one gets a number instead.
+ */
+async function writeDraft(name, board, text) {
+  await mkdir(DRAFTS_DIR, { recursive: true });
+  for (let n = 1; ; n++) {
+    const file = `${name}${n > 1 ? `-${n}` : ''}.md`;
+    const full = path.join(DRAFTS_DIR, file);
+    const current = await readFile(full, 'utf8').catch((err) => {
+      if (err.code === 'ENOENT') return null;
+      throw err;
+    });
+    if (current != null && !current.split('\n---\n')[0].split('\n').includes(`zettel_board: ${board}`)) continue;
+    if (current === text) return file;
+    const temporary = path.join(DRAFTS_DIR, `.${board}.tmp`);
+    await writeFile(temporary, text, 'utf8');
+    await rename(temporary, full); // md-stylizer watches this folder and must never read half a file
+    return file;
+  }
+}
+
 // ---- http ----
 
 const json = (res, status, body) => {
@@ -150,7 +179,15 @@ function authorised(req, url) {
   return url.searchParams.get('t') === TOKEN || header === `Bearer ${TOKEN}`;
 }
 
+/** The browser names the page a write comes from. Only this app's own pages may make one. */
+function crossSite(req) {
+  const { origin, host } = req.headers;
+  if (!origin || req.method === 'GET' || req.method === 'HEAD') return false;
+  try { return new URL(origin).host !== host; } catch { return true; }
+}
+
 async function api(req, res, url) {
+  if (crossSite(req)) return json(res, 403, { message: 'Cross-site request refused.' });
   const route = url.pathname.slice('/api/'.length);
 
   if (route === 'health') {
@@ -203,6 +240,14 @@ async function api(req, res, url) {
     }
     await commit(body.message || 'Update notes');
     return json(res, 200, { ok: true, applied: changes.length });
+  }
+
+  if (route === 'draft' && req.method === 'PUT') {
+    const { name, board, text } = await readBody(req);
+    if (!DRAFT_NAME.test(name || '') || !BOARD_ID.test(board || '') || typeof text !== 'string') {
+      return json(res, 400, { message: 'Bad draft.' });
+    }
+    return json(res, 200, { file: await writeDraft(name, board, text) });
   }
 
   if (route === 'history' && req.method === 'GET') {
@@ -260,6 +305,7 @@ const start = async () => {
   server.listen(PORT, HOST, () => {
     console.log(`Zettel: http://localhost:${PORT}`);
     console.log(`  notes  ${NOTES_DIR}`);
+    console.log(`  drafts ${DRAFTS_DIR}`);
     console.log(`  git    ${hasGit ? (hasRemote && PUSH ? 'commit + push' : 'commit only') : 'off (not a repo)'}`);
     console.log(`  token  ${TOKEN ? 'required' : 'not set — anyone who can reach this port can read and write'}`);
   });

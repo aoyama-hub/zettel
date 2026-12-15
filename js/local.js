@@ -104,6 +104,9 @@ export function commitCleanup(changes, message) {
 export const commitNotes = (writes, message) =>
   request('POST', 'commit', { body: { changes: writes.map(({ path, content }) => ({ path, content })), message } });
 
+/** Hand a board to md-stylizer by writing it to the shared drafts folder. Returns the file name. */
+export const pushDraft = async (draft) => (await request('PUT', 'draft', { body: draft })).file;
+
 export async function lastCommitDate(path, skipPrefix) {
   const { date } = await request('GET', 'history', { query: { path, skip: skipPrefix } });
   return date ? Date.parse(date) : null;
