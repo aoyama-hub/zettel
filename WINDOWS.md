@@ -42,26 +42,28 @@ git config core.autocrlf false
 ## 3. Start the server
 
 ```powershell
-cd C:\zettel\app
-$env:ZETTEL_NOTES = "C:\zettel\notes"
-$env:ZETTEL_HOST  = "127.0.0.1"
-node server\server.mjs
+C:\zettel\app\server\start-zettel.cmd
 ```
 
-It prints where the notes are, whether git is active, and whether a token is required. Open
-<http://localhost:8787> and the app loads with no setup screen — it detects the local server and
-skips the token and repo fields.
+That wrapper sets the paths and runs the server; edit the two lines at the top if you put things
+somewhere other than `C:\zettel`. It prints where the notes are, whether git is active, and whether
+a token is required.
 
-Every save writes the file, commits it, and pushes about 30 seconds later. Stop the server with
-Ctrl+C; nothing is lost, since each change is already on disk.
+Open <http://localhost:8787> and the app loads with no setup screen — it detects the local server
+and skips the token and repo fields.
+
+Every save writes the file, commits it, and pushes about 30 seconds later. Ctrl+C stops it; nothing
+is lost, since each change is already on disk.
 
 ### Settings worth knowing
 
+Set these before launching, or edit `server\start-zettel.cmd`:
+
 | Variable | Default | What it does |
 |---|---|---|
-| `ZETTEL_NOTES` | `..\notes` | Folder holding `fleeting/`, `literature/`, `permanent/` |
+| `ZETTEL_NOTES` | `C:\zettel\notes` | Folder holding `fleeting\`, `literature\`, `permanent\` |
 | `ZETTEL_PORT` | `8787` | Port to listen on |
-| `ZETTEL_HOST` | `0.0.0.0` | Set to `127.0.0.1` to accept only local connections |
+| `ZETTEL_HOST` | `127.0.0.1` | Local only. Set `0.0.0.0` to allow the LAN as well |
 | `ZETTEL_TOKEN` | *(none)* | When set, every API call must carry it; enter it once in Settings |
 | `ZETTEL_PUSH` | push | Set to `0` to commit locally and never push |
 
@@ -90,26 +92,25 @@ HTTPS matters for more than privacy here: browsers refuse to register a service 
 
 ## 5. Keep the server running
 
-Register it as a scheduled task that starts at boot, with no window:
+Register the wrapper as a task that starts at boot, with no window:
 
 ```powershell
-$action  = New-ScheduledTaskAction -Execute "node.exe" `
-  -Argument "C:\zettel\app\server\server.mjs" -WorkingDirectory "C:\zettel\app"
-$trigger = New-ScheduledTaskTrigger -AtStartup
+$action   = New-ScheduledTaskAction -Execute "C:\zettel\app\server\start-zettel.cmd"
+$trigger  = New-ScheduledTaskTrigger -AtStartup
 $settings = New-ScheduledTaskSettingsSet -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
 Register-ScheduledTask -TaskName "Zettel" -Action $action -Trigger $trigger -Settings $settings `
   -User $env:USERNAME -RunLevel Limited
+Start-ScheduledTask -TaskName "Zettel"
 ```
 
-Set the environment variables for the task as machine-wide ones first, so it picks them up:
+Check it with `Get-ScheduledTask -TaskName Zettel`, and confirm it answers:
 
 ```powershell
-[Environment]::SetEnvironmentVariable("ZETTEL_NOTES", "C:\zettel\notes", "Machine")
-[Environment]::SetEnvironmentVariable("ZETTEL_HOST", "127.0.0.1", "Machine")
+curl.exe http://localhost:8787/api/health
 ```
 
-Start it now with `Start-ScheduledTask -TaskName Zettel`, and check it with
-`Get-ScheduledTask -TaskName Zettel`.
+The wrapper carries its own settings, so the task doesn't depend on environment variables being
+visible at boot.
 
 ## 6. Move the nightly pair ranking off GitHub
 
@@ -125,12 +126,14 @@ instead — otherwise the Action commits to GitHub while the laptop pushes to it
 2. Schedule the sweep for 03:00 local time:
 
    ```powershell
-   $action  = New-ScheduledTaskAction -Execute "node.exe" `
-     -Argument "scripts\rank-pairs.mjs" -WorkingDirectory "C:\zettel\notes"
+   $action  = New-ScheduledTaskAction -Execute "C:\zettel\app\server\rank-pairs.cmd"
    $trigger = New-ScheduledTaskTrigger -Daily -At 3am
    Register-ScheduledTask -TaskName "Zettel pair ranking" -Action $action -Trigger $trigger `
      -User $env:USERNAME -RunLevel Limited
    ```
+
+   Try it once now with `Start-ScheduledTask -TaskName "Zettel pair ranking"`, then check that
+   `C:\zettel\notes\pairs\suggested.json` has a fresh timestamp.
 
 3. The workflow in the notes repo no longer runs on a schedule, so nothing competes with it. It can
    still be triggered by hand from the Actions tab if the laptop is off.
