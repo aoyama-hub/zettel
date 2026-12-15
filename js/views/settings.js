@@ -1,5 +1,5 @@
-// Settings: the archive, plus the GitHub connection.
-import { getConfig } from '../config.js';
+// Settings: the archive, plus wherever the notes are kept.
+import { getConfig, isLocalMode } from '../config.js';
 import { h } from '../dom.js';
 import * as store from '../store.js';
 import { configForm } from './config.js';
@@ -27,10 +27,10 @@ export function settingsView(root) {
             h('span', { class: 't' }, 'Archive'),
             h('span', { class: 'l' }, archived ? `${archived} fleeting note${archived === 1 ? '' : 's'}` : 'Nothing archived'))),
         ),
-        h('h2', { class: 'section-label' }, 'Notes repo'),
+        h('h2', { class: 'section-label' }, isLocalMode() ? 'Notes server' : 'Notes repo'),
         configForm(),
         summary,
-        h('p', { class: 'hint' }, cfg ? `Signed in to ${cfg.owner}/${cfg.repo} on ${cfg.branch}.` : ''),
+        h('p', { class: 'hint' }, isLocalMode() ? '' : cfg ? `Signed in to ${cfg.owner}/${cfg.repo} on ${cfg.branch}.` : ''),
       ),
     ),
   );

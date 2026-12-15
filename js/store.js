@@ -1,5 +1,5 @@
 // In-memory note index (built from the repo tree + cached blobs) and the capture outbox.
-import * as gh from './github.js';
+import * as gh from './storage.js';
 import { cacheGetMany, cacheSet } from './cache.js';
 import { getConfig } from './config.js';
 import { SOURCE_LINE, extractLinks, serializeNote, timestampName, toNote, uniqueReferences } from './note.js';
@@ -75,7 +75,7 @@ async function fetchBlobs(missing, notes) {
       continue;
     }
     try {
-      const texts = await gh.getBlobsBatch(chunk.map((e) => e.sha));
+      const texts = await gh.getBlobsBatch(chunk.map((e) => e.sha), chunk.map((e) => e.path));
       for (const e of chunk) {
         if (texts.has(e.sha)) {
           add(e, texts.get(e.sha));
@@ -95,7 +95,7 @@ async function fetchBlobs(missing, notes) {
   const worker = async () => {
     while (next < rest.length) {
       const e = rest[next++];
-      add(e, await gh.getBlob(e.sha));
+      add(e, await gh.getBlob(e.sha, e.path));
       if (++done % 10 === 0) progress();
     }
   };

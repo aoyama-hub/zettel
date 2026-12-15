@@ -1,5 +1,5 @@
 // Pairs: two permanent notes side by side. Either they spark a note that links both, or they don't.
-import * as gh from '../github.js';
+import * as gh from '../storage.js';
 import { h } from '../dom.js';
 import { renderMarkdown } from '../markdown.js';
 import * as store from '../store.js';

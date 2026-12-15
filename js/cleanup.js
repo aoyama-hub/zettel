@@ -3,7 +3,7 @@
 // - untouched for DELETE_AFTER_DAYS: deleted
 // Only notes in fleeting/ explicitly tagged `type: fleeting` are considered. Literature and permanent notes
 // are never touched; gh.commitCleanup also rejects any path outside fleeting/.
-import * as gh from './github.js';
+import * as gh from './storage.js';
 import { getConfig } from './config.js';
 import { serializeNote } from './note.js';
 import * as store from './store.js';

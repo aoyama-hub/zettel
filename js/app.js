@@ -1,4 +1,5 @@
-import { getConfig, persistStorage } from './config.js';
+import { getConfig, persistStorage, setLocalMode } from './config.js';
+import { isLocal } from './storage.js';
 import { runCleanup } from './cleanup.js';
 import { h } from './dom.js';
 import * as store from './store.js';
@@ -10,6 +11,8 @@ import { navBar } from './views/nav.js';
 import { referenceView } from './views/reference.js';
 import { pairsView } from './views/pairs.js';
 import { settingsView } from './views/settings.js';
+
+setLocalMode(isLocal);
 
 const root = document.getElementById('app');
 const viewHost = h('div', { class: 'view-host' });

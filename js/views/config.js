@@ -1,10 +1,11 @@
-import { getConfig, setConfig } from '../config.js';
-import { checkAccess } from '../github.js';
+import { getConfig, isLocalMode, setConfig } from '../config.js';
+import { checkAccess, serverInfo } from '../storage.js';
 import { h, toast } from '../dom.js';
 import * as store from '../store.js';
 
 /** The GitHub settings form, used on its own at first run and inside the Settings screen. */
 export function configForm() {
+  if (isLocalMode()) return localForm();
   const current = getConfig();
   const field = (label, props) => {
     const input = h('input', { autocapitalize: 'off', autocomplete: 'off', spellcheck: false, ...props });
@@ -94,6 +95,56 @@ export function configForm() {
     h('div', { class: 'row' }, submit, current && h('a', { href: '#/notes' }, 'Cancel')),
   );
 
+  form.focusFirst = () => token.focus();
+  return form;
+}
+
+/**
+ * Served by the local server: there is nothing to connect to, so this just reports where the notes
+ * are and offers the token field when the server was started with one.
+ */
+function localForm() {
+  const current = getConfig();
+  const info = serverInfo || {};
+  const token = h('input', {
+    type: 'password',
+    value: current?.token || '',
+    autocapitalize: 'off',
+    autocomplete: 'off',
+    spellcheck: false,
+    placeholder: 'only if the server was started with one',
+  });
+  const msg = h('p', { class: 'msg', role: 'alert' });
+  const submit = h('button', { type: 'submit', class: 'primary' }, 'Save');
+
+  const form = h('form', {
+    class: 'config',
+    onSubmit: async (e) => {
+      e.preventDefault();
+      msg.textContent = 'Checking…';
+      submit.disabled = true;
+      try {
+        setConfig({ ...(current || {}), token: token.value.trim() });
+        await checkAccess();
+        msg.textContent = 'Connected.';
+        store.reset();
+        store.flushOutbox();
+        store.refresh();
+      } catch (err) {
+        msg.textContent = err.message;
+      } finally {
+        submit.disabled = false;
+      }
+    },
+  },
+    h('p', { class: 'hint' }, `Notes: ${info.notes || 'this machine'}`),
+    h('p', { class: 'hint' },
+      info.git ? (info.remote ? 'Every change is committed and pushed to GitHub as a backup.' : 'Every change is committed locally. No remote is set, so nothing is pushed.')
+        : 'The notes folder is not a git repo, so there is no history or backup.'),
+    h('label', {}, h('span', {}, 'Server token'), token),
+    msg,
+    h('div', { class: 'row' }, submit),
+  );
   form.focusFirst = () => token.focus();
   return form;
 }

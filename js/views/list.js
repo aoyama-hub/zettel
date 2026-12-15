@@ -1,4 +1,4 @@
-import { encPath } from '../github.js';
+import { encPath } from '../storage.js';
 import { h, toast } from '../dom.js';
 import { isoDay, permanentNotesText, saveTextFile } from '../download.js';
 import * as store from '../store.js';

@@ -95,7 +95,7 @@ export const getBlob = (sha) => request('GET', `${repoPath()}/git/blobs/${sha}`,
  * Fetch many blobs in one GraphQL request (aliases cost 1 point per query instead of 1 REST call per note).
  * Resolves to Map(sha -> text); binary, truncated, or missing blobs are left out for the caller to fetch via REST.
  */
-export async function getBlobsBatch(shas) {
+export async function getBlobsBatch(shas /* , paths — only the local backend needs them */) {
   const cfg = getConfig();
   const fields = shas.map((sha, i) => `b${i}: object(oid: "${sha}") { ... on Blob { text isBinary isTruncated } }`).join('\n');
   const res = await request('POST', '/graphql', {

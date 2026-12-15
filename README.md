@@ -2,6 +2,18 @@
 
 A small, grayscale Zettelkasten web app. It's a static site with no backend and no accounts. Notes are markdown files in a separate GitHub repo, read and written through the GitHub REST API with a fine-grained personal access token.
 
+## Where it runs
+
+Two ways, same code:
+
+- **GitHub Pages** — the app talks to the GitHub API and the notes live in a private repo. Setup below.
+- **A machine of your own** — `node server/server.mjs` serves the app and keeps the notes as files on
+  disk, committing and pushing to GitHub as a backup. The app detects the local server and skips the
+  token and repo settings entirely. See [WINDOWS.md](WINDOWS.md).
+
+The storage backend is chosen at load time in `js/storage.js`: `js/local.js` when the page is served
+by that server, `js/github.js` otherwise. Both expose the same surface, so nothing else differs.
+
 ## Setup
 
 1. **Create the notes repo** (private is best), for example `you/notes`. It can be empty. The app creates `fleeting/`, `literature/`, and `permanent/` as notes are saved.

@@ -1,6 +1,6 @@
 // One reference (a book, article, interview, post, URL…): its literature notes in the same day-grouped
 // listing as the Fleeting tab, the permanent notes connected to it, and a box to add notes.
-import { encPath } from '../github.js';
+import { encPath } from '../storage.js';
 import { confirmButton, h, keepFocus, toast, wrappingField } from '../dom.js';
 import { renderMarkdown } from '../markdown.js';
 import * as store from '../store.js';

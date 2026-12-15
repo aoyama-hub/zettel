@@ -1,4 +1,4 @@
-import * as gh from '../github.js';
+import * as gh from '../storage.js';
 import { attachWikilinkAutocomplete, caretRect } from '../autocomplete.js';
 import { confirmButton, formatDate, h, insertText, keepFocus, toast, wrappingField } from '../dom.js';
 import { createLiveEditor } from '../live.js';
