@@ -1,11 +1,12 @@
-// Draft: pick permanent notes, connect them in the order you want to write, and push them to md-stylizer.
-// The writing itself happens there; nothing here changes a note.
-import { boardMarkdown, leadsTo, readingOrder } from '../board.js';
-import { h, svg, toast } from '../dom.js';
+// Draft: pick permanent notes and the fleeting notes that go with them, connect them in the order you want to
+// write, and push them to md-stylizer. The writing itself happens there; nothing here changes a note's text.
+import { boardMarkdown, isFleetingCard, leadsTo, readingOrder } from '../board.js';
+import { confirmButton, formatDate, h, svg, toast } from '../dom.js';
 import { renderMarkdown } from '../markdown.js';
 import { slugify } from '../note.js';
-import { encPath, isLocal, pushDraft } from '../storage.js';
+import { isLocal, pushDraft } from '../storage.js';
 import * as store from '../store.js';
+import { resolveWiki } from './links.js';
 
 const BOARD = 'zk.board';
 const CARD_W = 230;
@@ -23,6 +24,22 @@ function readBoard() {
   return emptyBoard();
 }
 
+/** A fleeting note on the board was made permanent: its card becomes the new note. */
+export function followPromotion(from, to, title) {
+  const board = readBoard();
+  const card = board.cards.find((c) => c.path === from);
+  if (!card || board.cards.some((c) => c.path === to)) return;
+  Object.assign(card, { path: to, title });
+  for (const a of board.arrows) {
+    if (a.from === from) a.from = to;
+    if (a.to === from) a.to = to;
+  }
+  try { localStorage.setItem(BOARD, JSON.stringify(board)); } catch {}
+}
+
+/** Fleeting notes have no title, so a card says when one was written. */
+const nameOf = (note) => (note.type === 'fleeting' ? `Fleeting · ${formatDate(note.fm.created_at) || note.title}` : note.title);
+
 /** md-stylizer runs on the same machine: port 8010 there, port 8443 over Tailscale. */
 const stylizerUrl = (file) => {
   const here = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -34,17 +51,18 @@ export function draftView(root) {
   let selected = board.cards.at(-1)?.path ?? null; // the next note picked goes after this card
   let linking = null; // the card waiting for a tap on the note it leads to
   let pushed = '';
+  let picking = 'permanent'; // which notes the picker lists
   const elements = new Map(); // path -> card element
 
   const noteFor = (path) => store.state.notes.get(path);
   const cardFor = (path) => board.cards.find((c) => c.path === path);
-  const titleOf = (card) => noteFor(card.path)?.title ?? card.title;
+  const titleOf = (card) => (noteFor(card.path) ? nameOf(noteFor(card.path)) : card.title);
 
   // ---- the board ----
 
   const arrowsLayer = svg('svg', { class: 'flow-arrows', 'aria-hidden': 'true' });
   const canvas = h('div', { class: 'flow-canvas' });
-  const empty = h('p', { class: 'empty' }, 'Pick a permanent note to start. Each one you add follows the selected card.');
+  const empty = h('p', { class: 'empty' }, 'Pick a note to start. Each one you add follows the selected card.');
   const scroller = h('div', {
     class: 'flow-board scroll',
     onClick: (e) => {
@@ -54,11 +72,6 @@ export function draftView(root) {
       mark();
     },
   }, empty, canvas);
-
-  const resolveWiki = (title) => {
-    const n = store.findByTitle(title);
-    return n ? { exists: true, href: `#/note/${encPath(n.path)}` } : { exists: false, href: `#/new?title=${encodeURIComponent(title)}` };
-  };
 
   function cardElement(card) {
     const note = noteFor(card.path);
@@ -85,7 +98,7 @@ export function draftView(root) {
       },
     }, card.mode === 'link' ? 'Link only' : 'With text');
     const el = h('article', {
-      class: `flow-card${card.mode === 'link' ? ' link-only' : ''}`,
+      class: `flow-card${card.mode === 'link' ? ' link-only' : ''}${isFleetingCard(card) ? ' fleeting' : ''}`,
       onClick: (e) => {
         if (linking && linking !== card.path) {
           e.preventDefault();
@@ -107,7 +120,7 @@ export function draftView(root) {
         ? card.mode === 'text' && h('div', { class: 'prose flow-body' }, renderMarkdown(note.body.trim() || '(empty)', { resolveWiki }))
         : h('p', { class: 'hint flow-body' }, store.state.ready ? 'This note was renamed or deleted. It will be left out.' : 'Loading…'),
       h('footer', { class: 'flow-tools' },
-        note && mode,
+        note && !isFleetingCard(card) && mode,
         h('button', { type: 'button', class: 'quiet', 'aria-label': `Take ${title} off the board`, onClick: () => remove(card) }, 'Remove'),
         connect,
       ),
@@ -195,6 +208,38 @@ export function draftView(root) {
     pushBtn.disabled = !isLocal || !board.cards.some((c) => noteFor(c.path));
     clearBtn.disabled = !board.cards.length;
     showNotes();
+    keepFleeting();
+  }
+
+  // Fleeting notes are archived and then deleted with age. Mark the ones on this board so they are kept, and
+  // unmark the ones taken off. Waits for a fresh index: a change based on an old copy would be refused.
+  let fresh = store.state.ready && !store.state.loading;
+  let keeping = false;
+  const refused = new Set();
+
+  async function keepFleeting() {
+    if (!fresh || keeping) return;
+    keeping = true;
+    for (;;) {
+      const { id } = board;
+      const note = [...store.state.notes.values()].find((n) =>
+        store.isFleeting(n) && !refused.has(n.path) && Boolean(cardFor(n.path)) !== Boolean(n.fm.boards?.includes?.(id)));
+      if (!note) break;
+      try {
+        await store.setOnBoard(note, id, Boolean(cardFor(note.path)));
+      } catch (err) {
+        refused.add(note.path); // tried again the next time this page opens
+        toast(`Couldn't mark the fleeting note as kept: ${err.message}`);
+      }
+    }
+    keeping = false;
+  }
+
+  /** Let go of a board's fleeting notes when the board itself is cleared. */
+  async function releaseAll(id) {
+    for (const note of [...store.state.notes.values()].filter((n) => n.fm.boards?.includes?.(id))) {
+      await store.setOnBoard(note, id, false).catch((err) => toast(`Couldn't release a fleeting note: ${err.message}`));
+    }
   }
 
   function addNote(note) {
@@ -210,7 +255,7 @@ export function draftView(root) {
     // Step right past anything already sitting there.
     const blocked = () => board.cards.find((c) => Math.abs(c.x - x) < CARD_W + GAP_X / 2 && c.y < below + 150 && bottomOf(c) + 16 > below);
     for (let hit = blocked(); hit; hit = blocked()) x = hit.x + CARD_W + GAP_X;
-    const card = { path: note.path, title: note.title, x, y: below, mode: 'text' };
+    const card = { path: note.path, title: nameOf(note), x, y: below, mode: 'text' };
     board.cards.push(card);
     if (parent) board.arrows.push({ from: parent.path, to: card.path });
     selected = card.path;
@@ -305,27 +350,43 @@ export function draftView(root) {
 
   const list = h('ul', { class: 'flow-notes scroll' });
   const search = h('input', {
-    class: 'search', type: 'search', placeholder: 'Search permanent notes', 'aria-label': 'Search permanent notes', onInput: () => showNotes(),
+    class: 'search', type: 'search', placeholder: 'Search notes', 'aria-label': 'Search notes', onInput: () => showNotes(),
   });
+  const kinds = h('div', { class: 'sort flow-kinds', role: 'group', 'aria-label': 'Notes to pick from' },
+    ['permanent', 'fleeting'].map((kind) => h('button', {
+      type: 'button',
+      'data-kind': kind,
+      onClick: () => {
+        picking = kind;
+        list.scrollTop = 0;
+        showNotes();
+      },
+    }, kind === 'permanent' ? 'Permanent' : 'Fleeting')));
 
   function showNotes() {
     const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
-    const matches = store.permanentNotes()
+    for (const button of kinds.children) {
+      const on = button.dataset.kind === picking;
+      button.classList.toggle('active', on);
+      button.setAttribute('aria-pressed', String(on));
+    }
+    const fleeting = picking === 'fleeting';
+    const matches = (fleeting ? [...store.fleetingNotes(), ...store.archivedFleetingNotes()] : store.permanentNotes())
       .filter((n) => {
         const text = `${n.title}\n${n.body}`.toLowerCase();
         return words.every((w) => text.includes(w));
       })
-      .sort((a, b) => a.title.localeCompare(b.title));
+      .sort((a, b) => (fleeting ? store.lastTouched(b) - store.lastTouched(a) : a.title.localeCompare(b.title)));
     list.replaceChildren(...matches.map((n) => {
       const on = Boolean(cardFor(n.path));
       return h('li', {},
         h('button', { type: 'button', class: `flow-note${on ? ' on' : ''}`, onClick: () => addNote(n) },
-          h('span', { class: 'flow-note-title' }, n.title),
-          h('span', { class: 'flow-note-line' }, on ? 'On the board' : n.firstLine),
+          h('span', { class: 'flow-note-title' }, fleeting ? n.firstLine || '(empty)' : n.title),
+          h('span', { class: 'flow-note-line' }, on ? 'On the board' : fleeting ? formatDate(n.fm.created_at) : n.firstLine),
         ));
     }));
     if (!matches.length) {
-      list.append(h('li', { class: 'hint' }, !store.state.ready ? 'Loading…' : words.length ? 'No notes match.' : 'No permanent notes yet.'));
+      list.append(h('li', { class: 'hint' }, !store.state.ready ? 'Loading…' : words.length ? 'No notes match.' : `No ${picking} notes yet.`));
     }
   }
 
@@ -370,30 +431,14 @@ export function draftView(root) {
 
   const status = h('p', { class: 'hint-inline flow-status', role: 'status' });
   const pushBtn = h('button', { type: 'button', class: 'primary', onClick: push }, 'Push to md-stylizer');
-  let disarm;
-  const clearBtn = h('button', {
-    type: 'button',
-    class: 'quiet',
-    onClick: () => {
-      if (!clearBtn.classList.contains('armed')) {
-        clearBtn.classList.add('armed');
-        clearBtn.textContent = 'Clear it?';
-        disarm = setTimeout(resetClear, 3000);
-        return;
-      }
-      resetClear();
-      board = emptyBoard();
-      title.value = '';
-      selected = linking = null;
-      pushed = '';
-      render();
-    },
-  }, 'New board');
-  function resetClear() {
-    clearTimeout(disarm);
-    clearBtn.classList.remove('armed');
-    clearBtn.textContent = 'New board';
-  }
+  const clearBtn = confirmButton('New board', 'Clear it?', () => {
+    releaseAll(board.id);
+    board = emptyBoard();
+    title.value = '';
+    selected = linking = null;
+    pushed = '';
+    render();
+  }, { class: 'quiet' });
 
   const onKey = (e) => {
     if (e.key !== 'Escape' || !linking) return;
@@ -411,7 +456,7 @@ export function draftView(root) {
         pushBtn,
       ),
       h('div', { class: 'flow-panes' },
-        h('section', { class: 'flow-picker', 'aria-label': 'Permanent notes' }, search, list),
+        h('section', { class: 'flow-picker', 'aria-label': 'Notes' }, kinds, search, list),
         h('section', { class: 'flow-main', 'aria-label': 'Board' }, scroller, status),
       ),
     ),
@@ -421,11 +466,13 @@ export function draftView(root) {
   mark();
 
   const unsubscribe = store.subscribe(render);
-  if (!store.state.ready) store.loadCached().then(() => store.refresh());
+  (fresh ? Promise.resolve() : store.loadCached().then(() => store.refresh())).then(() => {
+    fresh = !store.state.error;
+    keepFleeting();
+  });
 
   return () => {
     unsubscribe();
-    clearTimeout(disarm);
     document.removeEventListener('keydown', onKey);
   };
 }

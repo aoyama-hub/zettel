@@ -9,8 +9,13 @@ const TABS = [
   ['permanent', 'Permanent'],
   ['refs', 'References'],
 ];
-export const LAST_TAB = 'zk.lastTab';
+const LAST_TAB = 'zk.lastTab';
 const SORT = 'zk.sort';
+
+/** The list to go back to: whichever was open last. */
+export const lastTab = () => {
+  try { return sessionStorage.getItem(LAST_TAB) || 'fleeting'; } catch { return 'fleeting'; }
+};
 
 const terms = (q) => q.toLowerCase().split(/\s+/).filter(Boolean);
 const matchesAll = (text, ts) => ts.every((t) => text.includes(t));
@@ -51,7 +56,7 @@ export function listView(root, { tab }) {
   });
 
   const msg = h('p', { class: 'msg', role: 'status' });
-  const content = h('div', { class: 'list-content' });
+  const content = h('div');
 
   const tools = (count, noun, extra) =>
     h('div', { class: 'list-tools' },

@@ -1,6 +1,7 @@
 // Thin wrapper over the GitHub REST API. Plain fetch instead of Octokit keeps the
 // token-bearing code path free of third-party scripts.
 import { getConfig } from './config.js';
+import { assertFleetingPath, encPath } from './notefile.js';
 
 const API = 'https://api.github.com';
 
@@ -53,8 +54,6 @@ function describe(res, detail) {
   return `GitHub error ${s}${detail ? `: ${detail}` : ''}`;
 }
 
-export const encPath = (p) => p.split('/').map(encodeURIComponent).join('/');
-
 const repoPath = (cfg = getConfig()) => `/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}`;
 
 // Writes go through one queue: parallel Contents API commits on the same branch race and 409.
@@ -95,7 +94,7 @@ export const getBlob = (sha) => request('GET', `${repoPath()}/git/blobs/${sha}`,
  * Fetch many blobs in one GraphQL request (aliases cost 1 point per query instead of 1 REST call per note).
  * Resolves to Map(sha -> text); binary, truncated, or missing blobs are left out for the caller to fetch via REST.
  */
-export async function getBlobsBatch(shas /* , paths — only the local backend needs them */) {
+export async function getBlobsBatch(shas) {
   const cfg = getConfig();
   const fields = shas.map((sha, i) => `b${i}: object(oid: "${sha}") { ... on Blob { text isBinary isTruncated } }`).join('\n');
   const res = await request('POST', '/graphql', {
@@ -137,30 +136,10 @@ export function deleteFile(path, sha, message) {
   });
 }
 
-// ---- Deletion safety ----
-// The app only ever removes notes automatically from fleeting/. Permanent and literature notes are never
-// deleted by any automatic path; these checks sit at the lowest layer so no caller can get around them.
-const FLEETING_PATH = /^fleeting\/[^/]+\.md$/;
-
-function assertFleetingPath(path) {
-  if (!FLEETING_PATH.test(path)) throw new GitHubError(`Refusing to remove ${path}: only fleeting notes can be removed.`);
-}
-
 /** Delete a fleeting note (promotion, discard). Throws for any path outside fleeting/. */
 export function deleteFleetingFile(path, sha, message) {
   assertFleetingPath(path);
   return deleteFile(path, sha, message);
-}
-
-/** Git blob sha for text content, matching what GitHub computes. */
-export async function gitBlobSha(text) {
-  const bytes = new TextEncoder().encode(text);
-  const header = new TextEncoder().encode(`blob ${bytes.length}\0`);
-  const all = new Uint8Array(header.length + bytes.length);
-  all.set(header);
-  all.set(bytes, header.length);
-  const digest = await crypto.subtle.digest('SHA-1', all);
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 /**
@@ -169,16 +148,6 @@ export async function gitBlobSha(text) {
  */
 export function commitCleanup(changes, message) {
   for (const c of changes) assertFleetingPath(c.path);
-  return commitTree(changes, message);
-}
-
-/** One commit for several note writes ({ path, content }). Never removes anything. */
-export function commitNotes(writes, message) {
-  return commitTree(writes.map(({ path, content }) => ({ path, content })), message);
-}
-
-/** Writes ({ path, content }) and removals ({ path, remove: true }) in a single commit. */
-function commitTree(changes, message) {
   return serial(async () => {
     const cfg = getConfig();
     const repo = repoPath(cfg);
@@ -218,9 +187,6 @@ export async function lastCommitDate(path, skipPrefix) {
 export async function pushDraft() {
   throw new Error('Pushing needs the Zettel server on your laptop.');
 }
-
-/** True when a create failed because the path already exists. */
-export const isExistsError = (e) => e.status === 422 && /sha/i.test(e.detail);
 
 function b64encode(str) {
   const bytes = new TextEncoder().encode(str);

@@ -1,10 +1,12 @@
 import * as gh from '../storage.js';
-import { attachWikilinkAutocomplete, caretRect } from '../autocomplete.js';
-import { confirmButton, formatDate, h, insertText, keepFocus, toast, wrappingField } from '../dom.js';
+import { attachWikilinkAutocomplete } from '../autocomplete.js';
+import { confirmButton, formatDate, h, keepFocus, toast, wrappingField } from '../dom.js';
 import { createLiveEditor } from '../live.js';
 import { renderMarkdown } from '../markdown.js';
 import { SOURCE_LINE, basename, extractLinks, noteReferences, serializeNote, slugify, timestampName, toNote, uniqueReferences } from '../note.js';
 import * as store from '../store.js';
+import { followPromotion } from './draft.js';
+import { resolveWiki } from './links.js';
 
 // Autosave after this much idle time; leaving, Done, and hiding the page save immediately.
 const SAVE_DELAY = 4000;
@@ -49,7 +51,7 @@ export function editorView(root, { path, title: initialTitle, from, links = [] }
     className: 'ed-body',
     placeholder: 'Write. Type [[ to link a note.',
     ariaLabel: 'Body',
-    handleEnter: false, // onBodyKeydown runs after the autocomplete and continues lists
+    handleEnter: false, // onBodyKeydown does it, after the autocomplete has had its turn
   });
   bodyEl.addEventListener('input', edited);
 
@@ -162,7 +164,7 @@ export function editorView(root, { path, title: initialTitle, from, links = [] }
     bodyEl.focus({ preventScroll: true });
     const pos = caret ?? bodyEl.value.length;
     bodyEl.setSelectionRange(pos, pos);
-    revealCaret();
+    bodyEl.reveal();
   }
 
   const lineAt = (pos) => bodyEl.value.slice(0, pos).split('\n').length - 1;
@@ -179,14 +181,6 @@ export function editorView(root, { path, title: initialTitle, from, links = [] }
     target?.scrollIntoView({ block: 'center' });
   }
 
-  function revealCaret() {
-    const c = caretRect(bodyEl, bodyEl.selectionStart);
-    const y = c.top - bodyEl.getBoundingClientRect().top + bodyEl.scrollTop;
-    if (y < bodyEl.scrollTop + 8 || y + c.height > bodyEl.scrollTop + bodyEl.clientHeight - 8) {
-      bodyEl.scrollTop = Math.max(0, y - bodyEl.clientHeight / 3);
-    }
-  }
-
   function onReaderClick(e) {
     if (!loaded || e.target.closest('a, input, button, label')) return;
     const sel = window.getSelection();
@@ -198,8 +192,13 @@ export function editorView(root, { path, title: initialTitle, from, links = [] }
   /** Map a tap on the rendered note to an offset in the markdown source. */
   function offsetFromPoint(e) {
     const lines = bodyEl.value.split('\n');
-    const el = e.target.closest('[data-line]');
-    if (!el || !prose.contains(el)) return bodyEl.value.length;
+    let el = e.target.closest('[data-line]');
+    if (!el || !prose.contains(el)) {
+      // Between two blocks: the end of the one above. Below the last one: the end of the note.
+      const blocks = [...prose.querySelectorAll('[data-line]')];
+      el = blocks.filter((b) => b.getBoundingClientRect().top <= e.clientY).at(-1);
+      if (!el || el === blocks.at(-1)) return bodyEl.value.length;
+    }
     let line = Number(el.dataset.line);
     const hit = caretAtPoint(e.clientX, e.clientY);
     let col = null;
@@ -221,13 +220,6 @@ export function editorView(root, { path, title: initialTitle, from, links = [] }
     for (let k = 0; k < line; k++) start += lines[k].length + 1;
     return start + Math.min(col ?? lines[line].length, lines[line].length);
   }
-
-  const resolveWiki = (title) => {
-    const n = store.findByTitle(title);
-    return n
-      ? { exists: true, href: `#/note/${gh.encPath(n.path)}` }
-      : { exists: false, href: `#/new?title=${encodeURIComponent(title)}` };
-  };
 
   function renderRead() {
     const title = titleEl.value.trim();
@@ -265,7 +257,7 @@ export function editorView(root, { path, title: initialTitle, from, links = [] }
   function insertWikilink() {
     const s = bodyEl.selectionStart;
     const selected = bodyEl.value.slice(s, bodyEl.selectionEnd);
-    insertText(bodyEl, s, bodyEl.selectionEnd, `[[${selected}]]`);
+    bodyEl.insertAt(s, bodyEl.selectionEnd, `[[${selected}]]`);
     const caret = s + 2 + selected.length;
     bodyEl.setSelectionRange(caret, caret);
     ac.update();
@@ -291,33 +283,16 @@ export function editorView(root, { path, title: initialTitle, from, links = [] }
     });
     const remove = parsed.every((p) => has(p.prefix));
     const next = parsed.map((p) => p.indent + (remove ? '' : want) + p.rest).join('\n');
-    insertText(bodyEl, ls, le, next);
+    bodyEl.insertAt(ls, le, next);
     const caret = s === e ? Math.min(ls + next.length, Math.max(ls, s + next.length - block.length)) : ls + next.length;
     bodyEl.setSelectionRange(caret, caret);
   }
 
-  // Enter on a list item continues the list; Enter on an empty item ends it.
   function onBodyKeydown(e) {
     if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
     if (e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
-    const v = bodyEl.value;
-    const s = bodyEl.selectionStart;
-    if (s !== bodyEl.selectionEnd) return;
-    const ls = v.lastIndexOf('\n', s - 1) + 1;
-    const m = v.slice(ls, s).match(/^(\s*)([-*+]|(\d+)([.)]))(\s+)(\[[ xX]\]\s+)?/);
     e.preventDefault();
-    if (!m) {
-      insertText(bodyEl, s, bodyEl.selectionEnd, '\n');
-      return;
-    }
-    let le = v.indexOf('\n', s);
-    if (le < 0) le = v.length;
-    if (!v.slice(ls + m[0].length, le).trim()) {
-      insertText(bodyEl, ls, le, m[1]);
-      return;
-    }
-    const marker = m[3] ? `${Number(m[3]) + 1}${m[4]}` : m[2];
-    insertText(bodyEl, s, s, `\n${m[1]}${marker}${m[5]}${m[6] ? '[ ] ' : ''}`);
+    bodyEl.newline();
   }
 
   // ---- save ----
@@ -520,6 +495,7 @@ export function editorView(root, { path, title: initialTitle, from, links = [] }
       try {
         if (store.isFleeting(n)) {
           await store.deleteFleeting(n, `Delete ${basename(n.path)} (made permanent as ${basename(doc.path)})`);
+          followPromotion(n.path, doc.path, titleEl.value.trim());
           toast('Fleeting note deleted');
         } else if (n.type === 'literature' && !n.archived) {
           const content = serializeNote({ fm: { ...n.fm, archived: true }, extra: n.extra, body: n.body });
@@ -761,7 +737,6 @@ export function editorView(root, { path, title: initialTitle, from, links = [] }
     cancelAnimationFrame(viewportFrame);
     viewportFrame = requestAnimationFrame(() => {
       titleEl.fit(); // width changes (rotation, window resize) re-wrap the title
-      if (document.activeElement === bodyEl) revealCaret();
     });
   };
   window.addEventListener('pagehide', flush);

@@ -3,6 +3,7 @@ import * as gh from '../storage.js';
 import { h } from '../dom.js';
 import { renderMarkdown } from '../markdown.js';
 import * as store from '../store.js';
+import { resolveWiki } from './links.js';
 
 const SEEN = 'zk.pairsSeen';
 const SEEN_MAX = 60;
@@ -27,12 +28,12 @@ const joined = (a, b, all) => {
   return all.some((n) => n !== a && n !== b && lower(n).includes(ta) && lower(n).includes(tb));
 };
 
-// Pairs ranked by the weekly sweep (pairs/suggested.json, written by the notes repo's workflow).
+// Pairs ranked by the nightly sweep (pairs/suggested.json, written by the notes repo's scripts/rank-pairs.mjs).
 // Missing or stale, the draw simply falls back to random.
 let suggested = [];
 let suggestedAt = '';
 
-export async function loadSuggestions() {
+async function loadSuggestions() {
   try {
     const { text } = await gh.getFile('pairs/suggested.json');
     const data = JSON.parse(text);
@@ -60,7 +61,8 @@ function topSuggestion(notes) {
 }
 
 /** A pair to show: the best ranked one, else random among those not seen lately. */
-export function pickPair(notes = store.permanentNotes()) {
+function pickPair() {
+  const notes = store.permanentNotes();
   if (notes.length < 2) return null;
   const ranked = topSuggestion(notes);
   if (ranked) return ranked;
@@ -83,13 +85,6 @@ export function pairsView(root) {
   const source = h('span', { class: 'hint-inline' }, 'What do these share?');
   const message = h('p', { class: 'empty', hidden: true });
   let pair = null;
-
-  const resolveWiki = (title) => {
-    const n = store.findByTitle(title);
-    return n
-      ? { exists: true, href: `#/note/${gh.encPath(n.path)}` }
-      : { exists: false, href: `#/new?title=${encodeURIComponent(title)}` };
-  };
 
   const card = (note) =>
     h('article', { class: 'pair-card' },

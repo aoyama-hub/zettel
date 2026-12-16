@@ -1,10 +1,6 @@
 // The bottom bar: pairs, draft, capture (shutter), settings.
 import { h, svg } from '../dom.js';
-import { LAST_TAB } from './list.js';
-
-const lastTab = () => {
-  try { return sessionStorage.getItem(LAST_TAB) || 'fleeting'; } catch { return 'fleeting'; }
-};
+import { lastTab } from './list.js';
 
 const stroke = { fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
 
@@ -39,7 +35,7 @@ const settingsIcon = () => icon(
 );
 
 export function navBar(active) {
-  const item = (key, href, label, glyph, extra) =>
+  const item = (key, href, label, glyph) =>
     h('a', {
       class: `nav-item${active === key ? ' active' : ''}${key === 'capture' ? ' shutter' : ''}`,
       href,
@@ -52,14 +48,12 @@ export function navBar(active) {
         e.preventDefault();
         location.hash = `#/${lastTab()}`;
       },
-    }, glyph, extra);
+    }, glyph);
 
-  const nav = h('nav', { class: 'bottom-nav', 'aria-label': 'Main' },
+  return h('nav', { class: 'bottom-nav', 'aria-label': 'Main' },
     item('pairs', '#/pairs', 'Pairs', pairsIcon()),
     item('draft', '#/draft', 'Draft', draftIcon()),
     item('capture', '#/capture', 'New note', shutterIcon()),
     item('settings', '#/settings', 'Settings', settingsIcon()),
   );
-
-  return nav;
 }

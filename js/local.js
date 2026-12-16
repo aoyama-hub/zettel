@@ -2,6 +2,7 @@
 // github.js so the store and views don't know the difference. Notes are files on the machine
 // serving this page; the server commits them and pushes to GitHub as a backup.
 import { getConfig } from './config.js';
+import { assertFleetingPath } from './notefile.js';
 
 class LocalError extends Error {
   constructor(message, status = 0, detail = '') {
@@ -35,8 +36,6 @@ async function request(method, route, { query = {}, body } = {}) {
   if (res.status === 404) throw new LocalError('Not found (404).', 404, detail);
   throw new LocalError(detail || `Server error ${res.status}`, res.status, detail);
 }
-
-export const encPath = (p) => p.split('/').map(encodeURIComponent).join('/');
 
 /** Settings check: confirm the server is up and reachable with this token. */
 export async function checkAccess() {
@@ -74,35 +73,16 @@ export async function putFile(path, text, sha, message) {
 
 export const deleteFile = (path, sha, message) => request('DELETE', 'file', { body: { path, sha, message } });
 
-const FLEETING_PATH = /^fleeting\/[^/]+\.md$/;
-
 /** Same guard as the GitHub backend: nothing outside fleeting/ is ever removed automatically. */
 export function deleteFleetingFile(path, sha, message) {
-  if (!FLEETING_PATH.test(path)) throw new LocalError(`Refusing to remove ${path}: only fleeting notes can be removed.`);
+  assertFleetingPath(path);
   return deleteFile(path, sha, message);
 }
 
-export async function gitBlobSha(text) {
-  const bytes = new TextEncoder().encode(text);
-  const header = new TextEncoder().encode(`blob ${bytes.length}\0`);
-  const all = new Uint8Array(header.length + bytes.length);
-  all.set(header);
-  all.set(bytes, header.length);
-  const digest = await crypto.subtle.digest('SHA-1', all);
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
 export function commitCleanup(changes, message) {
-  for (const change of changes) {
-    if (!FLEETING_PATH.test(change.path)) {
-      throw new LocalError(`Refusing to remove ${change.path}: only fleeting notes can be removed.`);
-    }
-  }
+  for (const c of changes) assertFleetingPath(c.path);
   return request('POST', 'commit', { body: { changes, message } });
 }
-
-export const commitNotes = (writes, message) =>
-  request('POST', 'commit', { body: { changes: writes.map(({ path, content }) => ({ path, content })), message } });
 
 /** Hand a board to md-stylizer by writing it to the shared drafts folder. Returns the file name. */
 export const pushDraft = async (draft) => (await request('PUT', 'draft', { body: draft })).file;
@@ -111,5 +91,3 @@ export async function lastCommitDate(path, skipPrefix) {
   const { date } = await request('GET', 'history', { query: { path, skip: skipPrefix } });
   return date ? Date.parse(date) : null;
 }
-
-export const isExistsError = (e) => e.status === 422 && /sha/i.test(e.detail);

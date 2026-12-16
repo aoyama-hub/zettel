@@ -4,7 +4,7 @@ import * as store from '../store.js';
 
 const DRAFT = 'zk.draft';
 
-export function captureView(root, { link = '' } = {}) {
+export function captureView(root) {
   // Same live markdown styling as the note editor: type `- ` or `**bold**` and it styles as you go.
   const text = createLiveEditor({ className: 'capture-text', ariaLabel: 'Note' });
   text.setAttribute('autocapitalize', 'sentences');
@@ -128,13 +128,6 @@ export function captureView(root, { link = '' } = {}) {
       ),
     ),
   );
-
-  // Arrived from a review swipe: start the note linked to the card that was swiped.
-  if (link) {
-    const opener = `[[${link}]]\n\n`;
-    if (!text.value.includes(`[[${link}]]`)) text.value = opener + text.value;
-    try { localStorage.setItem(DRAFT, text.value); } catch {}
-  }
 
   renderStatus();
   text.focus();

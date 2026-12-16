@@ -8,7 +8,6 @@
   --press: #e8e8e8;
   --panel: #fff;
   --select: #cfcfcf;
-  --backdrop: rgba(0, 0, 0, 0.25);
   color-scheme: light;
   accent-color: #444;
 }
@@ -23,7 +22,6 @@
     --press: #242424;
     --panel: #1a1a1a;
     --select: #4a4a4a;
-    --backdrop: rgba(0, 0, 0, 0.55);
     color-scheme: dark;
     accent-color: #bbb;
   }
@@ -1356,21 +1354,6 @@ a.unresolved {
   height: 40px;
 }
 
-.badge {
-  position: absolute;
-  top: 2px;
-  right: 14px;
-  min-width: 17px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: var(--fg);
-  color: var(--bg);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 17px;
-  text-align: center;
-}
-
 /* ---- pairs ---- */
 
 .pairs {
@@ -1548,6 +1531,10 @@ a.unresolved {
   border-bottom: 1px solid var(--line);
 }
 
+.flow-kinds {
+  margin: 0 0 4px -8px;
+}
+
 .flow-notes {
   margin: 8px 0 0;
   padding: 0;
@@ -1634,6 +1621,10 @@ a.unresolved {
 
 .flow-board.choosing .flow-card:not(.linking) {
   cursor: pointer;
+}
+
+.flow-card.fleeting {
+  border-style: dashed;
 }
 
 .flow-card.link-only {

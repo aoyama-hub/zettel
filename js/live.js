@@ -83,7 +83,7 @@ function lineNodes(line) {
 }
 
 /** The styling plan for a source string: a flat list of { cls, text } whose text, joined, is the source. */
-export function styledSpans(source) {
+function styledSpans(source) {
   const out = [];
   const lines = source.split('\n');
   lines.forEach((line, i) => {
@@ -116,7 +116,6 @@ export function createLiveEditor({ className = '', placeholder = '', ariaLabel, 
     'aria-label': ariaLabel,
     'data-placeholder': placeholder,
   });
-  el.isLiveEditor = true;
 
   let rendered = '';
   let composing = false;
@@ -188,11 +187,11 @@ export function createLiveEditor({ className = '', placeholder = '', ariaLabel, 
    * Re-style the text. Typing a plain character changes no markup, so the common case patches nothing
    * and leaves the caret alone — rebuilding the DOM mid-keystroke makes browsers drop characters.
    */
-  function render({ force = false } = {}) {
+  function render() {
     const source = readText();
-    if (!force && source === rendered) return;
+    if (source === rendered) return;
     const parts = styledSpans(source);
-    if (!force && patch(parts, source)) {
+    if (patch(parts, source)) {
       rendered = source;
       return;
     }
@@ -215,6 +214,69 @@ export function createLiveEditor({ className = '', placeholder = '', ariaLabel, 
     });
     return true;
   }
+
+  // ---- keeping the caret in sight ----
+
+  /**
+   * Viewport position of the caret. Between two nodes, which is where it sits at the end of the text and on
+   * empty lines, browsers report no position at all; then it is counted down from the last visible character.
+   */
+  function caretBox() {
+    const box = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    const line = parseFloat(style.lineHeight) || 20;
+    const range = document.createRange();
+    const sel = window.getSelection();
+    const inside = sel?.rangeCount && el.contains(sel.focusNode);
+    if (inside) {
+      range.setStart(sel.focusNode, sel.focusOffset);
+      const rect = range.getBoundingClientRect();
+      if (rect.height) return { top: rect.top, left: rect.left, height: rect.height };
+    }
+    let left = inside ? offsetOf(sel.focusNode, sel.focusOffset) : 0; // characters before the caret
+    const before = [];
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n; left > 0 && (n = walk.nextNode()); left -= n.data.length) before.push([n, Math.min(left, n.data.length)]);
+    let newlines = 0;
+    for (const [node, length] of before.reverse()) {
+      for (let i = length - 1; i >= 0; i--) {
+        if (node.data[i] === '\n') {
+          newlines++;
+          continue;
+        }
+        range.setStart(node, i);
+        range.setEnd(node, i + 1);
+        const rect = [...range.getClientRects()].at(-1);
+        if (!rect?.height) continue;
+        return newlines
+          ? { top: rect.top + newlines * line, left: box.left + parseFloat(style.paddingLeft), height: rect.height }
+          : { top: rect.top, left: rect.right, height: rect.height };
+      }
+    }
+    return {
+      top: box.top + parseFloat(style.paddingTop) - el.scrollTop + newlines * line,
+      left: box.left + parseFloat(style.paddingLeft),
+      height: line,
+    };
+  }
+
+  /** Scroll just enough that the line being written is clear of the edges and the on-screen keyboard. */
+  function reveal() {
+    if (document.activeElement !== el) return;
+    const caret = caretBox();
+    const box = el.getBoundingClientRect();
+    const vv = window.visualViewport;
+    const bottom = Math.min(box.bottom, vv ? vv.offsetTop + vv.height : window.innerHeight);
+    const room = Math.max(4, Math.min(caret.height, (bottom - box.top - caret.height) / 2));
+    const under = caret.top + caret.height + room - bottom;
+    const over = box.top + room - caret.top;
+    if (under > 0) el.scrollTop += under;
+    else if (over > 0) el.scrollTop -= over;
+  }
+
+  // The keyboard opening, the toolbar appearing and the title wrapping all shrink the writing area.
+  new ResizeObserver(reveal).observe(el);
+  el.addEventListener('focus', () => requestAnimationFrame(reveal));
 
   // ---- history (rebuilding the DOM loses the browser's own undo stack) ----
 
@@ -265,11 +327,14 @@ export function createLiveEditor({ className = '', placeholder = '', ariaLabel, 
     composing = false;
     render();
     record();
+    reveal();
   });
   el.addEventListener('input', () => {
-    if (composing) return; // mid-IME or dictation: leave the text alone until it settles
-    render();
-    record();
+    if (!composing) { // mid-IME or dictation: leave the text alone until it settles
+      render();
+      record();
+    }
+    reveal();
   });
 
   el.addEventListener('keydown', (e) => {
@@ -314,6 +379,7 @@ export function createLiveEditor({ className = '', placeholder = '', ariaLabel, 
       el.dispatchEvent(new Event('input', { bubbles: true }));
     }
     setCaret(start + value.length);
+    reveal();
   }
 
   // Paste and drop arrive as plain text so the model stays plain text.
@@ -343,9 +409,10 @@ export function createLiveEditor({ className = '', placeholder = '', ariaLabel, 
   Object.defineProperty(el, 'selectionStart', { get: () => getCaret()?.start ?? readText().length });
   Object.defineProperty(el, 'selectionEnd', { get: () => getCaret()?.end ?? readText().length });
   el.setSelectionRange = (start, end = start) => setCaret(start, end);
-  /** Start a fresh undo step: programmatic edits shouldn't merge into whatever was typed before. */
-  el.breakUndo = () => { coalescing = false; programmatic = true; };
-  el.restyle = () => render({ force: true });
+  el.caretBox = caretBox;
+  el.reveal = reveal;
+  el.insertAt = insertAt;
+  el.newline = newline;
 
   return el;
 }

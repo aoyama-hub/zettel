@@ -18,6 +18,7 @@ import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/p
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { extractLinks, serializeNote, timestampName } from '../js/note.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const APP_DIR = path.resolve(HERE, '..');
@@ -154,6 +155,31 @@ async function writeDraft(name, board, text) {
   }
 }
 
+// ---- captures from other programs on this machine ----
+
+const LINK_TITLE = /^[^\[\]\n]{1,300}$/;
+
+/** Save text as a new fleeting note, linked to the given notes. Returns its path. */
+async function captureNote(text, links) {
+  const there = new Set(extractLinks(text).map((title) => title.toLowerCase()));
+  const added = links.filter((title) => !there.has(title.toLowerCase())).map((title) => `[[${title}]]`);
+  const body = `${[text.trim(), added.join('\n')].filter(Boolean).join('\n\n')}\n`;
+  const now = new Date();
+  const content = serializeNote({ fm: { type: 'fleeting', created_at: now.toISOString(), links: extractLinks(body) }, body });
+  await mkdir(path.join(NOTES_DIR, 'fleeting'), { recursive: true });
+  for (let n = 1; ; n++) {
+    const name = `${timestampName(now)}${n > 1 ? `-${n}` : ''}`;
+    try {
+      await writeFile(path.join(NOTES_DIR, 'fleeting', `${name}.md`), content, { encoding: 'utf8', flag: 'wx' });
+    } catch (err) {
+      if (err.code === 'EEXIST') continue;
+      throw err;
+    }
+    await commit(`Add fleeting note ${name}`);
+    return `fleeting/${name}.md`;
+  }
+}
+
 // ---- http ----
 
 const json = (res, status, body) => {
@@ -240,6 +266,14 @@ async function api(req, res, url) {
     }
     await commit(body.message || 'Update notes');
     return json(res, 200, { ok: true, applied: changes.length });
+  }
+
+  if (route === 'capture' && req.method === 'POST') {
+    const { text, links = [] } = await readBody(req);
+    const valid = typeof text === 'string' && text.trim() && Array.isArray(links)
+      && links.every((title) => typeof title === 'string' && LINK_TITLE.test(title));
+    if (!valid) return json(res, 400, { message: 'Bad note.' });
+    return json(res, 200, { path: await captureNote(text, links) });
   }
 
   if (route === 'draft' && req.method === 'PUT') {

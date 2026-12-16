@@ -1,8 +1,9 @@
 // Fleeting note housekeeping, run in the background at most a few times a day:
-// - older than ARCHIVE_AFTER_DAYS: archived (hidden from Unprocessed, listed under Archive)
+// - older than ARCHIVE_AFTER_DAYS: archived (moved from the Fleeting tab to the Archive)
 // - untouched for DELETE_AFTER_DAYS: deleted
-// Only notes in fleeting/ explicitly tagged `type: fleeting` are considered. Literature and permanent notes
-// are never touched; gh.commitCleanup also rejects any path outside fleeting/.
+// Only notes in fleeting/ explicitly tagged `type: fleeting` are considered, and not while they are on a
+// draft board. Literature and permanent notes are never touched; gh.commitCleanup also rejects any path
+// outside fleeting/.
 import * as gh from './storage.js';
 import { getConfig } from './config.js';
 import { serializeNote } from './note.js';
@@ -19,10 +20,10 @@ const lastRunKey = () => {
 
 let running = null;
 
-export function runCleanup({ force = false } = {}) {
+export function runCleanup() {
   if (!getConfig() || !store.state.ready || store.state.error) return Promise.resolve();
   try {
-    if (!force && Date.now() - Number(localStorage.getItem(lastRunKey()) || 0) < EVERY) return Promise.resolve();
+    if (Date.now() - Number(localStorage.getItem(lastRunKey()) || 0) < EVERY) return Promise.resolve();
   } catch {}
   if (running) return running;
   running = cleanup()
@@ -40,7 +41,7 @@ async function cleanup() {
   const toDelete = [];
 
   for (const n of store.state.notes.values()) {
-    if (!store.isFleeting(n, { strict: true })) continue;
+    if (!store.isFleeting(n, { strict: true }) || store.isOnBoard(n)) continue;
     const touched = store.lastTouched(n);
     if (touched == null) continue;
     const age = (now - touched) / store.DAY;

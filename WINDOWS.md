@@ -5,7 +5,7 @@ GitHub becomes an off-site backup instead of the live store. Nothing outside the
 read or write notes.
 
 Served from this server, the app talks to the filesystem. Served from GitHub Pages, the same code
-still talks to the GitHub API, so the old setup keeps working as a fallback.
+still talks to the GitHub API, so that works as a fallback.
 
 ## 1. Install the pieces
 
@@ -113,10 +113,9 @@ curl.exe http://localhost:8787/api/health
 The wrapper carries its own settings, so the task doesn't depend on environment variables being
 visible at boot.
 
-## 6. Move the nightly pair ranking off GitHub
+## 6. Rank pairs every night
 
-The ranking currently runs as a GitHub Action. With the laptop as the source of truth, run it there
-instead — otherwise the Action commits to GitHub while the laptop pushes to it, and the two fight.
+The script that ranks pairs lives in the notes repo. Run it on the laptop, where the notes are.
 
 1. Put the API key in a user environment variable, once:
 
@@ -136,8 +135,7 @@ instead — otherwise the Action commits to GitHub while the laptop pushes to it
    Try it once now with `Start-ScheduledTask -TaskName "Zettel pair ranking"`, then check that
    `C:\zettel\notes\pairs\suggested.json` has a fresh timestamp.
 
-3. The workflow in the notes repo no longer runs on a schedule, so nothing competes with it. It can
-   still be triggered by hand from the Actions tab if the laptop is off.
+3. If the laptop is off, the same ranking can be started by hand from the notes repo's Actions tab.
 
 The sweep writes `pairs\suggested.json` into the notes folder; the app picks it up on its next load.
 

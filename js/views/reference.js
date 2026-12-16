@@ -4,6 +4,7 @@ import { encPath } from '../storage.js';
 import { confirmButton, h, keepFocus, toast, wrappingField } from '../dom.js';
 import { renderMarkdown } from '../markdown.js';
 import * as store from '../store.js';
+import { resolveWiki } from './links.js';
 import { dayGroups, preview, referenceCounts, shortRow } from './rows.js';
 
 export function referenceView(root, { name = '' }) {
@@ -27,7 +28,7 @@ export function referenceView(root, { name = '' }) {
   });
   const heading = h('h1', { class: 'read-title ref-title' });
   const meta = h('p', { class: 'ref-meta' });
-  const body = h('div', { class: 'ref-body' });
+  const body = h('div');
   const status = h('span', { class: 'status' });
 
   const text = h('textarea', {
@@ -49,13 +50,6 @@ export function referenceView(root, { name = '' }) {
     text.style.height = 'auto';
     text.style.height = `${Math.min(text.scrollHeight, 320)}px`;
   }
-
-  const resolveWiki = (title) => {
-    const n = store.findByTitle(title);
-    return n
-      ? { exists: true, href: `#/note/${encPath(n.path)}` }
-      : { exists: false, href: `#/new?title=${encodeURIComponent(title)}` };
-  };
 
   function add() {
     const note = text.value.trim();
@@ -98,7 +92,7 @@ export function referenceView(root, { name = '' }) {
 
   const connectInput = h('input', {
     type: 'search',
-    class: 'search connect-search',
+    class: 'search',
     placeholder: 'Search permanent notes',
     autocapitalize: 'off',
     spellcheck: false,

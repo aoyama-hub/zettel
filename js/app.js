@@ -7,7 +7,7 @@ import { captureView } from './views/capture.js';
 import { configView } from './views/config.js';
 import { draftView } from './views/draft.js';
 import { editorView } from './views/editor.js';
-import { LAST_TAB, listView } from './views/list.js';
+import { lastTab, listView } from './views/list.js';
 import { navBar } from './views/nav.js';
 import { referenceView } from './views/reference.js';
 import { pairsView } from './views/pairs.js';
@@ -36,10 +36,6 @@ function syncNav(path) {
   }
 }
 
-const lastTab = () => {
-  try { return sessionStorage.getItem(LAST_TAB) || 'fleeting'; } catch { return 'fleeting'; }
-};
-
 function route() {
   const [path, query = ''] = (location.hash.slice(1) || '/').split('?');
   const params = new URLSearchParams(query);
@@ -65,12 +61,8 @@ function route() {
   } else if (LIST_TABS.includes(path)) teardown = listView(viewHost, { tab: path.slice(1) });
   else if (path === '/pairs') teardown = pairsView(viewHost);
   else if (path === '/draft') teardown = draftView(viewHost);
-  else if (path === '/review') {
-    location.replace('#/pairs'); // the old swipe deck lived here
-    return;
-  }
   else if (path === '/settings') teardown = settingsView(viewHost);
-  else if (path === '/capture') teardown = captureView(viewHost, { link: params.get('link') || '' });
+  else if (path === '/capture') teardown = captureView(viewHost);
   else if (path.startsWith('/ref/')) teardown = referenceView(viewHost, { name: decodeURIComponent(path.slice('/ref/'.length)) });
   else if (path.startsWith('/note/')) {
     const notePath = path.slice('/note/'.length).split('/').map(decodeURIComponent).join('/');
@@ -90,7 +82,15 @@ function fitViewport() {
   style.setProperty('--app-h', `${vv ? vv.height : window.innerHeight}px`);
   style.setProperty('--app-top', `${vv ? vv.offsetTop : 0}px`);
 }
+
+// When the keyboard opens, a plain field further down a list would end up under it. (Notes look after themselves.)
+function revealField() {
+  requestAnimationFrame(() => {
+    if (document.activeElement?.matches('input, textarea')) document.activeElement.scrollIntoView({ block: 'nearest' });
+  });
+}
 window.visualViewport?.addEventListener('resize', fitViewport);
+window.visualViewport?.addEventListener('resize', revealField);
 window.visualViewport?.addEventListener('scroll', fitViewport);
 window.addEventListener('resize', fitViewport);
 fitViewport();

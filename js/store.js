@@ -184,6 +184,20 @@ export function isFleeting(n, { strict = false } = {}) {
   return strict ? n.fm.type === 'fleeting' : n.fm.type === undefined || n.fm.type === 'fleeting';
 }
 
+/** On a draft board (`boards` lists them), so cleanup leaves the note alone until it is taken off. */
+export const isOnBoard = (n) => Array.isArray(n.fm.boards) && n.fm.boards.length > 0;
+
+/** Record in the note itself that a board uses it: cleanup may run in a browser that has never seen the board. */
+export async function setOnBoard(note, board, on) {
+  const n = state.notes.get(note.path);
+  if (!isFleeting(n)) return;
+  const boards = (Array.isArray(n.fm.boards) ? n.fm.boards : []).filter((id) => id !== board);
+  if (on) boards.push(board);
+  const content = serializeNote({ fm: { ...n.fm, boards: boards.length ? boards : undefined }, extra: n.extra, body: n.body });
+  const sha = await gh.putFile(n.path, content, n.sha, `${on ? 'Keep' : 'Release'} ${n.path.split('/').pop()} ${on ? 'for' : 'from'} a draft`);
+  upsertLocal(n.path, sha, content);
+}
+
 const ageDays = (n, now = Date.now()) => {
   const t = lastTouched(n);
   return t == null ? 0 : (now - t) / DAY;
@@ -191,11 +205,11 @@ const ageDays = (n, now = Date.now()) => {
 
 /** Fleeting notes that left the inbox: archived, or old enough that the next cleanup will archive them. */
 const isArchivedFleeting = (n) =>
-  n.type === 'fleeting' && (n.archived || (isFleeting(n, { strict: true }) && ageDays(n) > ARCHIVE_AFTER_DAYS));
+  n.type === 'fleeting' && (n.archived || (isFleeting(n, { strict: true }) && !isOnBoard(n) && ageDays(n) > ARCHIVE_AFTER_DAYS));
 
-/** Days until cleanup deletes the note, or null when cleanup will never delete it (not tagged fleeting). */
+/** Days until cleanup deletes the note, or null when it won't (not tagged fleeting, or on a draft board). */
 export const daysUntilDeletion = (n) =>
-  isFleeting(n, { strict: true }) ? Math.max(0, Math.ceil(DELETE_AFTER_DAYS - ageDays(n))) : null;
+  isFleeting(n, { strict: true }) && !isOnBoard(n) ? Math.max(0, Math.ceil(DELETE_AFTER_DAYS - ageDays(n))) : null;
 
 const newestFirst = (a, b) => String(b.fm.created_at || b.path).localeCompare(String(a.fm.created_at || a.path));
 
@@ -302,10 +316,10 @@ export function backlinks(title, excludePath) {
 }
 
 /** A path under folder/ that doesn't collide with a known note. */
-export function freePath(folder, name, ownPath) {
+export function freePath(folder, name) {
   for (let n = 1; ; n++) {
     const path = `${folder}/${name}${n > 1 ? `-${n}` : ''}.md`;
-    if (path === ownPath || !state.notes.has(path)) return path;
+    if (!state.notes.has(path)) return path;
   }
 }
 

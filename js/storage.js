@@ -11,7 +11,6 @@ export const serverInfo = local || null;
 const backend = isLocal ? await import('./local.js') : await import('./github.js');
 
 export const {
-  encPath,
   checkAccess,
   listTree,
   getBlob,
@@ -20,10 +19,9 @@ export const {
   putFile,
   deleteFile,
   deleteFleetingFile,
-  gitBlobSha,
   commitCleanup,
-  commitNotes,
   pushDraft,
   lastCommitDate,
-  isExistsError,
 } = backend;
+
+export { encPath, gitBlobSha, isExistsError } from './notefile.js';
