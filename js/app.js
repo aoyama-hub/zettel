@@ -12,6 +12,7 @@ import { navBar } from './views/nav.js';
 import { referenceView } from './views/reference.js';
 import { pairsView } from './views/pairs.js';
 import { settingsView } from './views/settings.js';
+import { createWorkspace, lastOpen } from './views/workspace.js';
 
 setLocalMode(isLocal);
 
@@ -20,13 +21,16 @@ const viewHost = h('div', { class: 'view-host' });
 root.replaceChildren(viewHost);
 let teardown = null;
 let nav = null;
+let workspace = null; // only while the window is wide
+
+const wide = window.matchMedia('(min-width: 1000px)');
 
 const LIST_TABS = ['/fleeting', '/permanent', '/refs', '/archive'];
 // Screens that keep the bottom bar; the capture, editor and reference screens are full-screen.
 const NAV_ACTIVE = { '/pairs': 'pairs', '/draft': 'draft', '/settings': 'settings', '/archive': 'settings' };
 
 function syncNav(path) {
-  const show = path in NAV_ACTIVE || LIST_TABS.includes(path);
+  const show = !workspace && (path in NAV_ACTIVE || LIST_TABS.includes(path));
   const active = NAV_ACTIVE[path] || null;
   nav?.remove();
   nav = null;
@@ -35,6 +39,17 @@ function syncNav(path) {
     root.append(nav);
   }
 }
+
+/** Put the wide-screen layout up or take it down, around whatever screen is open. */
+function syncWorkspace() {
+  const want = wide.matches && Boolean(getConfig());
+  if (want === Boolean(workspace)) return;
+  workspace?.destroy();
+  workspace = want ? createWorkspace(root, viewHost) : null;
+}
+
+/** Addresses of the lists, which on a wide screen are in the sidebar rather than a screen of their own. */
+const isList = (path) => path === '/notes' || (LIST_TABS.includes(path) && path !== '/archive');
 
 function route() {
   const [path, query = ''] = (location.hash.slice(1) || '/').split('?');
@@ -49,11 +64,20 @@ function route() {
     return;
   }
 
+  syncWorkspace();
+  if (workspace && isList(path)) {
+    if (path !== '/notes') workspace.showList(path.slice(1));
+    location.replace('#/');
+    return;
+  }
+
+  workspace?.leaving();
   teardown?.();
   teardown = null;
   syncNav(path);
 
   if (path === '/config') teardown = configView(viewHost);
+  else if (path === '/' && workspace) workspace.home();
   else if (path === '/' || path === '/notes') {
     // The lists are the home screen: reopen whichever tab was used last.
     location.replace(`#/${lastTab()}`);
@@ -72,8 +96,22 @@ function route() {
     teardown = editorView(viewHost, { title: params.get('title'), from: params.get('from'), links: seeded });
   } else {
     location.replace(`#/${lastTab()}`);
+    return;
   }
+  workspace?.arrived(location.hash || '#/');
 }
+
+// Crossing the width leaves an open note as it is, unsaved typing included. Only the lists change places.
+wide.addEventListener('change', () => {
+  const path = location.hash.slice(1).split('?')[0] || '/';
+  if (path === '/' || isList(path)) {
+    if (wide.matches) history.replaceState(null, '', lastOpen());
+    return route();
+  }
+  syncWorkspace();
+  syncNav(path);
+  workspace?.arrived(location.hash);
+});
 
 // Size the app to the visual viewport so bottom bars sit above the on-screen keyboard.
 function fitViewport() {
@@ -110,6 +148,9 @@ document.addEventListener('visibilitychange', () => {
 
 // A launcher saved from the setup screen reopens at #/config. Once set up, start on the lists instead.
 if (getConfig() && location.hash.startsWith('#/config')) history.replaceState(null, '', `${location.pathname}${location.search}#/`);
+
+// On a wide screen, start on the tab that was in front last time.
+if (wide.matches && getConfig() && ['', '#/'].includes(location.hash)) history.replaceState(null, '', lastOpen());
 
 route();
 

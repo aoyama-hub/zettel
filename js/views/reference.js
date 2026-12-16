@@ -256,7 +256,7 @@ export function referenceView(root, { name = '' }) {
   root.replaceChildren(
     h('main', { class: 'view reference' },
       h('header', { class: 'ed-bar' },
-        h('a', { class: 'btn quiet', href: '#/refs' }, 'References'),
+        h('a', { class: 'btn quiet back', href: '#/refs' }, 'References'),
         status,
       ),
       h('div', { class: 'scroll' },

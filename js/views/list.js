@@ -30,7 +30,17 @@ function snippet(body, ts) {
   return `${start ? '…' : ''}${text.slice(start, at + 90).trim()}${at + 90 < text.length ? '…' : ''}`;
 }
 
-export function listView(root, { tab }) {
+/** Mark the row that leads to the open screen: on wide screens the list stays beside it. */
+export function markCurrent(root) {
+  const here = location.hash.replace(/^(#\/note\/[^?]*)\?.*$/, '$1');
+  for (const a of root.querySelectorAll('.notes a')) {
+    if (a.getAttribute('href') === here) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
+}
+
+/** `onTab` is for the sidebar: picking a section calls it instead of going to another screen. */
+export function listView(root, { tab, onTab = null }) {
   if (tab !== 'archive') {
     try { sessionStorage.setItem(LAST_TAB, tab); } catch {}
   }
@@ -172,6 +182,8 @@ export function listView(root, { tab }) {
           : tab === 'archive' ? renderArchive(ts)
             : renderFleeting(ts);
     content.replaceChildren(...parts.filter(Boolean));
+    content.classList.toggle('searching', ts.length > 0);
+    if (onTab) markCurrent(content);
   }
 
   const header = tab === 'archive'
@@ -182,11 +194,20 @@ export function listView(root, { tab }) {
     : h('header', { class: 'list-head' },
       h('nav', { class: 'tabs', 'aria-label': 'Sections' },
         TABS.map(([key, label]) =>
-          h('a', { class: key === tab ? 'tab active' : 'tab', href: `#/${key}`, 'aria-current': key === tab ? 'page' : null }, label)),
+          h('a', {
+            class: key === tab ? 'tab active' : 'tab',
+            href: `#/${key}`,
+            'aria-current': key === tab ? 'page' : null,
+            onClick: (e) => {
+              if (!onTab) return;
+              e.preventDefault();
+              onTab(key);
+            },
+          }, label)),
       ));
 
   root.replaceChildren(
-    h('main', { class: 'view list' },
+    h(onTab ? 'aside' : 'main', { class: 'view list' },
       header,
       h('div', { class: 'search-row' }, search),
       h('div', { class: 'scroll' },

@@ -1,4 +1,4 @@
-// The bottom bar: pairs, draft, capture (shutter), settings.
+// The bottom bar (pairs, draft, capture, settings) and, on wide screens, the ribbon down the side.
 import { h, svg } from '../dom.js';
 import { lastTab } from './list.js';
 
@@ -33,6 +33,44 @@ const settingsIcon = () => icon(
   svg('circle', { ...stroke, fill: 'var(--bg)', cx: 8, cy: 12, r: 2.2 }),
   svg('circle', { ...stroke, fill: 'var(--bg)', cx: 13, cy: 17, r: 2.2 }),
 );
+
+const sidebarIcon = () => icon(
+  svg('rect', { ...stroke, x: 3, y: 4, width: 18, height: 16, rx: 2 }),
+  svg('path', { ...stroke, d: 'M9 4v16' }),
+);
+
+const searchIcon = () => icon(
+  svg('circle', { ...stroke, cx: 11, cy: 11, r: 6.5 }),
+  svg('path', { ...stroke, d: 'M16 16l5 5' }),
+);
+
+const newIcon = () => icon(
+  svg('path', { ...stroke, d: 'M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8M17.5 2v7M14 5.5h7' }),
+);
+
+/** The wide-screen icons, top to bottom. Each action is [label, shortcut, run]. */
+export function ribbon(path, { sidebar, switcher, newNote }) {
+  const action = ([label, keys, run], glyph) =>
+    h('button', { type: 'button', class: 'nav-item', 'aria-label': label, title: `${label} (${keys})`, onClick: run }, glyph);
+  const link = (to, label, glyph) =>
+    h('a', {
+      class: `nav-item${path === to ? ' active' : ''}`,
+      href: `#${to}`,
+      'aria-label': label,
+      'aria-current': path === to ? 'page' : null,
+      title: label,
+    }, glyph);
+  return [
+    action(sidebar, sidebarIcon()),
+    action(switcher, searchIcon()),
+    action(newNote, newIcon()),
+    link('/capture', 'Capture a fleeting note', shutterIcon()),
+    link('/pairs', 'Pairs', pairsIcon()),
+    link('/draft', 'Draft', draftIcon()),
+    h('span', { class: 'spacer' }),
+    link('/settings', 'Settings', settingsIcon()),
+  ];
+}
 
 export function navBar(active) {
   const item = (key, href, label, glyph) =>

@@ -125,9 +125,9 @@ export function pairsView(root) {
   const writeBtn = h('button', { type: 'button', class: 'primary', onClick: write }, 'Write the link');
 
   const onKey = (e) => {
-    if (e.target?.closest?.('input, textarea, [contenteditable]')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target?.closest?.('input, textarea, [contenteditable]')) return;
     if (e.key === 'ArrowRight' || e.key === 'n') next();
-    else if (e.key === 'Enter') write();
+    else if (e.key === 'Enter' && !e.target?.closest?.('a, button')) write();
   };
   document.addEventListener('keydown', onKey);
 

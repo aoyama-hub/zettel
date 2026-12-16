@@ -26,6 +26,7 @@ export function editorView(root, { path, title: initialTitle, from, links = [] }
   let timer = null;
   let savedTimer = null;
   let chain = Promise.resolve();
+  let address = location.hash;
   let renderedTitles = '';
   let refs = []; // references this note is connected to (frontmatter `references`)
 
@@ -295,7 +296,31 @@ export function editorView(root, { path, title: initialTitle, from, links = [] }
     bodyEl.newline();
   }
 
+  /** Bold and italic from the keyboard: wrap the selection, or unwrap it. */
+  function toggleWrap(mark) {
+    const n = mark.length;
+    const v = bodyEl.value;
+    const s = bodyEl.selectionStart;
+    const e = bodyEl.selectionEnd;
+    // * is italic, ** bold, *** both: count the stars on each side to tell which are on.
+    const stars = Math.min(v.slice(0, s).match(/\**$/)[0].length, v.slice(e).match(/^\**/)[0].length);
+    const wrapped = n === 1 ? stars % 2 === 1 : stars >= 2;
+    if (wrapped) bodyEl.insertAt(s - n, e + n, v.slice(s, e));
+    else bodyEl.insertAt(s, e, `${mark}${v.slice(s, e)}${mark}`);
+    const shift = wrapped ? -n : n;
+    bodyEl.setSelectionRange(s + shift, e + shift);
+  }
+
   // ---- save ----
+
+  /** The note has a new address. A save can finish after this screen has closed, when the URL is not ours to change. */
+  function moveTo(to) {
+    const from = address;
+    if (to === from) return;
+    address = to;
+    if (mounted) history.replaceState(null, '', to);
+    window.dispatchEvent(new CustomEvent('zettel:moved', { detail: { from, to } }));
+  }
 
   function build() {
     const title = titleEl.value.trim();
@@ -341,7 +366,7 @@ export function editorView(root, { path, title: initialTitle, from, links = [] }
         const t = titleEl.value.trim();
         doc.path = store.freePath('permanent', slugify(t) || timestampName());
         originalTitle = t;
-        history.replaceState(null, '', `#/note/${gh.encPath(doc.path)}${source ? `?from=${encodeURIComponent(source.path)}` : ''}`);
+        moveTo(`#/note/${gh.encPath(doc.path)}${source ? `?from=${encodeURIComponent(source.path)}` : ''}`);
       }
       try {
         doc.sha = await gh.putFile(doc.path, content, doc.sha, `${doc.sha ? 'Update' : 'Add'} ${basename(doc.path)}`);
@@ -349,7 +374,7 @@ export function editorView(root, { path, title: initialTitle, from, links = [] }
         if (doc.sha || !gh.isExistsError(e)) throw e;
         // Someone else created this filename meanwhile: take a unique one.
         doc.path = store.freePath('permanent', `${basename(doc.path)}-${timestampName()}`);
-        history.replaceState(null, '', `#/note/${gh.encPath(doc.path)}`);
+        moveTo(`#/note/${gh.encPath(doc.path)}`);
         doc.sha = await gh.putFile(doc.path, content, null, `Add ${basename(doc.path)}`);
       }
       lastSaved = content;
@@ -399,6 +424,7 @@ export function editorView(root, { path, title: initialTitle, from, links = [] }
     store.upsertLocal(newPath, sha, lastSaved);
     await gh.deleteFile(oldPath, doc.sha, message);
     store.removeLocal(oldPath);
+    moveTo(`#/note/${gh.encPath(newPath)}`);
   }
 
   function setStatus(text, isError = false) {
@@ -466,7 +492,7 @@ export function editorView(root, { path, title: initialTitle, from, links = [] }
   let completing = null;
 
   const latestSource = () => store.state.notes.get(source.path) || source;
-  const dropFromParam = () => history.replaceState(null, '', location.hash.replace(/\?from=[^&]*/, ''));
+  const dropFromParam = () => moveTo(address.replace(/\?from=[^&]*/, ''));
 
   function renderSource() {
     fromRow.hidden = !source;
@@ -503,10 +529,8 @@ export function editorView(root, { path, title: initialTitle, from, links = [] }
           store.upsertLocal(n.path, sha, content);
         }
         source = null;
-        if (mounted) {
-          renderSource();
-          dropFromParam();
-        }
+        dropFromParam();
+        if (mounted) renderSource();
       } catch (e) {
         toast(`Couldn't update the original note: ${e.message}`);
       } finally {
@@ -627,13 +651,16 @@ export function editorView(root, { path, title: initialTitle, from, links = [] }
 
   // ---- linked notes strip ----
 
+  // Where there is room this is a panel beside the note, open until it is closed. Otherwise it is a strip below.
+  const linkedKey = () => (window.matchMedia('(min-width: 1250px)').matches ? `${LINKED_OPEN}Wide` : LINKED_OPEN);
+  const linkedOpen = () => (localStorage.getItem(linkedKey()) ?? (linkedKey() === LINKED_OPEN ? '0' : '1')) === '1';
   const linkedToggle = h('button', { type: 'button', class: 'linked-toggle quiet', onClick: toggleLinked });
-  const linkedBody = h('div', { class: 'linked-body scroll', hidden: localStorage.getItem(LINKED_OPEN) !== '1' });
+  const linkedBody = h('div', { class: 'linked-body scroll', hidden: !linkedOpen() });
   let linkTimer = null;
 
   function toggleLinked() {
     linkedBody.hidden = !linkedBody.hidden;
-    try { localStorage.setItem(LINKED_OPEN, linkedBody.hidden ? '0' : '1'); } catch {}
+    try { localStorage.setItem(linkedKey(), linkedBody.hidden ? '0' : '1'); } catch {}
     renderLinked();
   }
 
@@ -679,7 +706,7 @@ export function editorView(root, { path, title: initialTitle, from, links = [] }
 
   const main = h('main', { class: `view editor ${mode === 'read' ? 'reading' : 'editing'}` },
     h('header', { class: 'ed-bar' },
-      h('a', { class: 'btn quiet', href: '#/notes' }, 'Notes'),
+      h('a', { class: 'btn quiet back', href: '#/notes' }, 'Notes'),
       status,
       h('span', { class: 'spacer' }),
       h('span', { class: 'read-actions' },
@@ -719,11 +746,19 @@ export function editorView(root, { path, title: initialTitle, from, links = [] }
   });
   const flush = () => { if (timer) save(); };
   const onVisibility = () => document.visibilityState === 'hidden' && flush();
+  const formatKeys = { b: () => toggleWrap('**'), i: () => toggleWrap('*'), k: insertWikilink };
   const onKey = (e) => {
+    const plainMod = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
     const typingTarget = e.target.closest?.('input, textarea, [contenteditable]');
     if ((e.metaKey || e.ctrlKey) && e.key === 's') {
       e.preventDefault();
       save();
+    } else if (plainMod && e.key === 'e') {
+      e.preventDefault();
+      setMode(mode === 'edit' ? 'read' : 'edit');
+    } else if (plainMod && formatKeys[e.key] && document.activeElement === bodyEl) {
+      e.preventDefault();
+      formatKeys[e.key]();
     } else if (mode === 'edit' && !e.defaultPrevented && (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey)))) {
       e.preventDefault();
       setMode('read');
